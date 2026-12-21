@@ -1,0 +1,25 @@
+# Arden Vul walkthrough
+
+Walk through the ruined city and the dungeon below it in first person, in a phone or desktop browser. This is an unofficial, transformative fan work for people playing *The Halls of Arden Vul*. You need the book to run the game: this repository holds only room numbers and names from it.
+
+## Play
+
+Open the GitHub Pages address of this repository. To run it on your own computer, start `python3 -m http.server 8000` in this folder and open `http://localhost:8000`.
+
+| | Phone | Computer |
+|---|---|---|
+| Walk | Drag on the left side, further to run | W A S D or arrows, Shift to run |
+| Look | Drag on the right side | Click the view, then move the mouse (Esc frees it) |
+| Stairs, ledges, doors | Tap the orange button | E |
+| Map | Tap the small map | M |
+
+Player mode shows only what you have found. GM mode adds a god view, the whole map, secret doors and full room titles. Add a room number to the address to start there, for example `#3-90`.
+
+## Contents
+
+- `index.html`, `app.js`, `style.css`: the built page.
+- `data/`: one compressed file per level, with shapes, furniture and creatures. Creature labels and room summaries are our own words.
+- `tex/`: generated textures.
+- `source/`: the page's JavaScript. Run `npm install` and `npm run build` in that folder to rebuild `app.js`.
+
+Built with [three.js](https://threejs.org) (MIT licence).
