@@ -133,17 +133,30 @@ function tail(k, col, from, pts, radii) { let a = from; pts.forEach((p, i) => { 
 
 /* ---- the kinds ---- */
 const SKIN = ['#b98a62', '#a5754e', '#8f6242', '#c49a74'], HAIR = ['#181210', '#2a1c12', '#3a2416'], CLOTH = ['#6b4a2e', '#4a5560', '#7a3b2e', '#50603a', '#8a7a58', '#3f3a4c'];
-// Tall, hairless, rust-brown, with eyes that are wholly black
+// Tall, hairless, rust-brown, with eyes that are wholly black. True varumani stand straight, wear ring mail and carry
+// well-forged weapons; lesser ones are stooped and long-armed, mostly unarmoured, with clubs, mattocks and maces
 function varumani(k, c) {
-  const skin = c.col(c.pick(['#64341f', '#572c1c', '#6e3a20', '#4e2a1c'])), role = c.role, tun = c.pick(['#c8b48a', '#8a3a2a', '#3f4a5c', '#6a5a3a', '#d8ccb0']), armed = c.pick(['spear', 'sword', 'maul', null]);
-  const J = body(k, { H: 9, B: 1.34, skin, muscle: true, stance: .5, legC: role === 'robe' ? tun : undefined, sleeve: role === 'robe' ? tun : undefined, long: role === 'robe', feet: 'bare', hands: [armed && role !== 'robe' ? [.19, .43, .1] : role === 'robe' ? [.19, .5, .1] : null, null], grips: [!!armed || role === 'robe', false] });
-  if (role === 'robe') { robe(k, J, tun, '#d0a850', .1); staff(k, J.hand[0], 9.4, (x, y, z) => set(k, 2, () => k.ring('#c9a040', .3, .06, x, y + .2, z, 0))); }
-  else { if (role === 'war' || c.R() < .3) { plate(k, J, '#6a6c72', 2, 1.1); scales(k, J, '#8a8e94', .2, .95, 7, 20); skirt(k, J, '#4a3424', J.hipY * .66, 1.2, .1, 1); if (c.R() < .5) both((x) => set(k, 2, () => k.ball('#8a6a34', .42, .28, .46, x * (J.sh + .06), J.chest[1], J.chest[2]))); }
-    else { c.R() < .5 ? tunic(k, J, tun, J.hipY * .66) : skirt(k, J, tun, J.hipY * .62, 1.25, .16); }
-    harness(k, J, '#4a3424', 1); set(k, 2, () => k.box('#c9a040', .34, .3, .08, 0, around(J, .12).p[1] - .15, around(J, .12).p[2] + around(J, .12).rz * 1.16)); }
+  const skin = c.col(c.pick(['#64341f', '#572c1c', '#6e3a20', '#4e2a1c'])), role = c.role, tun = c.pick(['#c8b48a', '#8a3a2a', '#3f4a5c', '#6a5a3a', '#d8ccb0']), robed = role === 'robe';
+  const lesser = !robed && !c.lead && role !== 'war' && c.R() < .45, armed = robed ? null : lesser ? c.pick(['club', 'mattock', 'mace', null]) : c.pick(['sword', 'halberd', 'trident', 'staff', null]);
+  const J = body(k, { H: lesser ? 9.1 : 9, B: lesser ? 1.45 : 1.34, skin, muscle: true, stance: .5, lean: lesser ? .28 : 0, squat: lesser ? .12 : 0, arms: lesser ? 1.2 : 1, jut: lesser ? .16 : 0, legC: robed ? tun : undefined, sleeve: robed ? tun : undefined, long: robed, feet: 'bare', hands: [armed || robed ? [.2, lesser ? .36 : robed ? .5 : .45, .12] : null, null], grips: [!!armed || robed, false] });
+  if (robed) { robe(k, J, tun, '#d0a850', .1); staff(k, J.hand[0], 9.4, (x, y, z) => set(k, 2, () => k.ring('#c9a040', .3, .06, x, y + .2, z, 0))); }
+  else if (lesser) { skirt(k, J, c.pick(['#4a3424', '#5a4632', '#6a5a3a']), J.hipY * .62, 1.15, .1, 3, .16); belt(k, J, .12, '#2e2016', 1.18, .3); if (c.R() < .35) shield(k, J.hand[1], 1.7, '#5a3a22'); }
+  else {
+    const mail = role === 'war' || c.lead || c.R() < .55;
+    if (mail) { plate(k, J, '#6a6c72', 2, 1.1); scales(k, J, '#8a8e94', .2, .95, 8, 20); skirt(k, J, '#5a5c62', J.hipY * .68, 1.2, .1, 2); strips(k, J, '#4a3424', J.hipY * .66, 14); if (c.lead || c.R() < .5) both((x) => set(k, 2, () => { k.ball('#8a6a34', .42, .28, .46, x * (J.sh + .06), J.chest[1], J.chest[2]); k.ball('#8a6a34', .33, .2, .37, x * (J.sh + .24), J.chest[1] - .24, J.chest[2], 1, 0, 0, -x * .4); })); }
+    else { c.R() < .5 ? tunic(k, J, tun, J.hipY * .66) : skirt(k, J, tun, J.hipY * .62, 1.25, .16); harness(k, J, '#4a3424', 1); }
+    belt(k, J, .12, '#2e2016', 1.2, .28); set(k, 2, () => k.box('#c9a040', .46, .36, .08, 0, around(J, .12).p[1] - .18, around(J, .12).p[2] + around(J, .12).rz * 1.2));
+    both((x) => { const i = x > 0 ? 0 : 1; set(k, 2, () => flesh(k, '#8a6a34', lerp(J.elbow[i], J.hand[i], .35), lerp(J.elbow[i], J.hand[i], .82), [.3, .22])); });
+  }
   if (c.lead) cloak(k, J, '#6a1f1a', .8);
-  if (role !== 'robe') { if (armed === 'spear') spear(k, J.hand[0], 10.2); if (armed === 'sword') blade(k, J.hand[0], 3.6, .4); if (armed === 'maul') { set(k, 1, () => k.cyl(WOOD, .09, .09, 4, J.hand[0][0], J.hand[0][1] - 1.6, J.hand[0][2] + .05, 8)); set(k, 2, () => k.box('#5a5c60', .9, .6, .6, J.hand[0][0], J.hand[0][1] + 2.2, J.hand[0][2] + .05)); } }
-  headAt(k, J, .97, () => { skull(k, skin, { w: 1.02, jaw: 1.22, nose: .02 }); k.box(mix(skin, '#000', .15), .52, .09, .14, 0, .5, .24); both((x) => { eyeball(k, x * .12, .45, .29, .06, '#050404'); }); ears(k, skin, .44, .16, .08); if (!k.lo) { k.box(mix(skin, '#000', .45), .24, .035, .05, 0, .2, .3); if (c.lead) set(k, 2, () => k.ring('#c9a040', .34, .03, 0, .68, -.02)); } });
+  const h = J.hand[0];
+  if (armed === 'sword') blade(k, h, 5, .15);
+  if (armed === 'staff') { set(k, 1, () => k.cyl(WOOD, .09, .09, 9, h[0], .1, h[2] + .05, 8)); set(k, 2, () => { for (const y of [.1, 8.7]) k.cyl('#5a5c60', .14, .14, .5, h[0], y, h[2] + .05, 8); }); }
+  if (armed === 'halberd' || armed === 'trident') { set(k, 1, () => k.cyl(WOOD, .09, .08, 9.4, h[0], .1, h[2] + .05, 8)); set(k, 2, () => { if (armed === 'trident') { k.box(IRON, 1, .12, .1, h[0], 9.4, h[2] + .05); for (const x of [-.45, 0, .45]) k.limb(IRON, [h[0] + x, 9.45, h[2] + .05], [h[0] + x, 10.4 + (x ? 0 : .25), h[2] + .05], .07, .006); } else { k.limb(IRON, [h[0], 9.4, h[2] + .05], [h[0], 10.7, h[2] + .05], .1, .006); k.loft(IRON, [[h[0], 8.6, h[2] + .1, .05, .08], [h[0], 8.9, h[2] + .55, .03, .55], [h[0], 9.5, h[2] + .5, .02, .45], [h[0], 9.7, h[2] + .15, .03, .08]], 8); k.limb(IRON, [h[0], 9.1, h[2]], [h[0], 9.25, h[2] - .55], .1, .008); } }); }
+  if (armed === 'club') club(k, h, 3.8);
+  if (armed === 'mace') { k.push(h[0], h[1], h[2] + .05, 0, 1.5, .6); set(k, 1, () => k.cyl(WOOD, .07, .08, 1.9, 0, -.4, 0, 7)); set(k, 2, () => k.ball('#5a5c60', .26, .3, .26, 0, 1.6, 0)); k.pop(); }
+  if (armed === 'mattock') { set(k, 1, () => k.cyl(WOOD, .09, .09, 5, h[0], h[1] - 2.2, h[2] + .05, 8)); set(k, 2, () => both((x) => k.limb('#5a5c60', [h[0], h[1] + 2.7, h[2] + .05], [h[0] + x * 1.1, h[1] + (x > 0 ? 2.3 : 2.5), h[2] + .05], .17, x > 0 ? .02 : .12))); }
+  headAt(k, J, .97, () => { skull(k, skin, { w: 1.02, jaw: lesser ? 1.45 : 1.22, nose: .02 }); k.box(mix(skin, '#000', .15), lesser ? .6 : .52, lesser ? .15 : .09, lesser ? .2 : .14, 0, lesser ? .49 : .5, .24); both((x) => { eyeball(k, x * .12, .45, .29, .06, '#050404'); }); ears(k, skin, .44, .16, .08); if (!k.lo) { k.box(mix(skin, '#000', .45), .24, .035, .05, 0, .2, .3); if (c.lead) set(k, 2, () => k.ring('#c9a040', .34, .03, 0, .68, -.02)); } });
 }
 // their brutish cousins: stooped like great apes, knuckles near the ground, nothing in their hands
 function bestial(k, c) {
@@ -161,7 +174,7 @@ function ogre(k, c) {
 }
 // bipedal salamanders: coal-black, pebbled and wet, flecked orange or yellow
 function salamanderHead(k, skin, fleck, eye, seed) {
-  set(k, 7, () => { k.loft(skin, [[0, .2, -.28, .24, .2], [0, .25, -.02, .42, .24], [0, .24, .3, .43, .2], [0, .21, .62, .33, .15], [0, .2, .84, .19, .1], [0, .2, .9, .06, .04]], 14, { axis: 'z' }); k.loft(mix(skin, fleck, .12), [[0, .05, -.1, .32, .11], [0, .06, .3, .37, .09], [0, .09, .66, .26, .06], [0, .11, .84, .1, .03]], 12, { axis: 'z' }); });
+  set(k, 9, () => { k.loft(skin, [[0, .2, -.28, .24, .2], [0, .25, -.02, .42, .24], [0, .24, .3, .43, .2], [0, .21, .62, .33, .15], [0, .2, .84, .19, .1], [0, .2, .9, .06, .04]], 14, { axis: 'z' }); k.loft(mix(skin, fleck, .12), [[0, .05, -.1, .32, .11], [0, .06, .3, .37, .09], [0, .09, .66, .26, .06], [0, .11, .84, .1, .03]], 12, { axis: 'z' }); });
   if (!k.lo) k.loft('#5a1a12', [[-.4, .13, .28, .012, .02], [-.3, .13, .62, .014, .025], [0, .14, .88, .016, .03], [.3, .13, .62, .014, .025], [.4, .13, .28, .012, .02]], 5);
   both((x) => { set(k, 6, () => k.ball(eye, .07, .075, .07, x * .3, .4, .36)); if (!k.lo) { k.ball('#08060a', .018, .07, .045, x * .355, .4, .385); k.box('#08060a', .03, .09, .02, x * .41, .25, -.02); } }); fangs(k, .075, .82, .34, .07, 6);
   if (!k.lo) set(k, 4, () => { for (let i = 0; i < 9; i++) { const q = i * 2.4 + seed; k.ball(fleck, .045, .025, .065, Math.sin(q) * .25, .43 - Math.abs(Math.sin(q)) * .09, -.15 + i * .1); } });
@@ -169,19 +182,26 @@ function salamanderHead(k, skin, fleck, eye, seed) {
 const slick = (c) => ({ skin: c.col(c.pick(['#16151a', '#1c1a1e', '#14161a'])), fleck: c.pick(['#e8701a', '#f0b020', '#d85a14']) });
 function heqeti(k, c) {
   const { skin, fleck } = slick(c), builder = /builder/.test(c.n), chosen = /chosen/.test(c.n), role = c.role === 'robe' || /weaver|old|tongue/.test(c.n) ? 'robe' : c.pick(['spear', 'spear', null]);
-  const J = body(k, { H: builder ? 6 : 6.3, B: builder ? 1.05 : .92, skin, skinT: 7, torso: 1.2, legs: builder ? .9 : .72, arms: 1.14, squat: builder ? .1 : .4, lean: builder ? .1 : .22, splay: builder ? .2 : .6, stance: builder ? .4 : .6, feet: 'web', sh: .58, neckR: 1.5, handS: 1.25, hands: [role ? [.2, .42, .14] : null, null], grips: [!!role, false] });
-  if (chosen || !builder) set(k, 7, () => k.loft(chosen ? '#e8e2d0' : mix(skin, '#c8a878', .35), J.rings.slice(1, 8).map((r) => [0, r[1], r[2] + r[4] * .3, r[3] * .78, r[4] * .8]), 14));
+  const J = body(k, { H: builder ? 6 : 6.3, B: builder ? 1.05 : .92, skin, skinT: 9, torso: 1.2, legs: builder ? .9 : .72, arms: 1.14, squat: builder ? .1 : .4, lean: builder ? .1 : .22, splay: builder ? .2 : .6, stance: builder ? .4 : .6, feet: 'web', sh: .58, neckR: 1.5, handS: 1.25, hands: [role ? [.2, .42, .14] : null, null], grips: [!!role, false] });
+  if (chosen || !builder) set(k, 9, () => k.loft(chosen ? '#e8e2d0' : mix(skin, '#c8a878', .35), J.rings.slice(1, 8).map((r) => [0, r[1], r[2] + r[4] * .3, r[3] * .78, r[4] * .8]), 14));
   tail(k, skin, J.hip, [[0, -.6, -.75], [.15, -1.1, -1.3]], [.26, .15, .03]);
   spots(k, J, fleck, 34, .075, c.seed + 2); limbSpots(k, J, fleck, 3, .055);
   if (role === 'robe') { skirt(k, J, c.pick(['#5a1a14', '#3a2a4a', '#8a5a18']), J.hipY * .3, 1.3, .12); harness(k, J, '#7a6a48', 0); staff(k, J.hand[0], 6.4, (x, y, z) => set(k, 0, () => k.ball('#8a9a78', .26, .26, .26, x, y + .1, z))); }
-  else { harness(k, J, '#5a4a30', c.R() < .5 ? 1 : 0); if (role) spear(k, J.hand[0], 7, '#8a8478'); }
+  else {
+    const kit = c.pick(['spear', 'spear', 'javelins', 'club']); harness(k, J, '#5a4a30', 1);
+    if (builder) { plate(k, J, '#6a4a2a', 1, 1.14); strips(k, J, '#4a3020', J.hipY * .55, 10); }
+    if (role) kit === 'club' ? club(k, J.hand[0], 2.4, '#6a5a40') : spear(k, J.hand[0], 7, kit === 'spear' ? '#8a8478' : '#b8bcc2');
+    if (role && kit === 'club' && !k.lo) set(k, 0, () => { for (let i = 0; i < 9; i++) { const a = i * 2.3, y = J.hand[0][1] + .6 + i * .1; k.cyl('#2a2628', .07, .004, .24, J.hand[0][0] + .1 + Math.cos(a) * .2, y, J.hand[0][2] + .3 + Math.sin(a) * .2, 4, Math.sin(a) * 1.4, 0, -Math.cos(a) * 1.4); } });
+    if (kit === 'javelins') for (let i = -1; i < 2; i++) { const a = [i * .2 - .5, J.hip[1] + .2, J.chest[2] - .75], b = [i * .3 + .5, J.chest[1] + 1.6, J.chest[2] - .9]; set(k, 1, () => k.limb(WOOD, a, b, .035, .03, 5)); set(k, 2, () => k.limb('#8a8e94', b, add(b, mul(unit(sub(b, a)), .5)), .08, .004, 5)); }
+  }
+  if (!k.lo) set(k, 9, () => { both((x) => { const i = x > 0 ? 0 : 1, h = J.hand[i], f = unit(sub(h, J.elbow[i])); for (let j = -1.5; j <= 1.5; j++) k.ball(mix(skin, '#c8a878', .45), .055, .055, .055, h[0] + j * .08, h[1] + f[1] * .3, h[2] + f[2] * .3); }); k.ball(mix(skin, '#c8a878', .45), .3, .22, .24, 0, J.head[1] - .18, J.head[2] + .2); });
   headAt(k, J, 1.05, () => salamanderHead(k, skin, fleck, c.pick(['#e8c020', '#ff8a18', '#e8e040']), c.seed));
 }
 // the most salamander-like: bowed legs, barely upright, a huge toothed maw
 function hopper(k, c) {
   const { skin, fleck } = slick(c), arm = c.pick(['spear', null, null]);
-  const J = body(k, { H: 6.2, B: 1.14, skin, skinT: 7, torso: 1.18, legs: .86, arms: 1.25, squat: .92, lean: .95, splay: 1.1, stance: .82, feet: 'web', sh: .66, neckR: 1.9, handS: 1.45, hands: [arm ? (j) => [j.sh + .55, 2.2, j.chest[2] + .7] : (j) => [j.sh + .2, .35, j.chest[2] + .6], (j) => [-j.sh - .2, .35, j.chest[2] + .6]], grips: [!!arm, false] });
-  set(k, 7, () => k.loft(mix(skin, '#d0a870', .4), J.rings.slice(1, 8).map((r) => [0, r[1] - r[4] * .25, r[2] + r[4] * .28, r[3] * .8, r[4] * .72]), 14));
+  const J = body(k, { H: 6.2, B: 1.14, skin, skinT: 9, torso: 1.18, legs: .86, arms: 1.25, squat: .92, lean: .95, splay: 1.1, stance: .82, feet: 'web', sh: .66, neckR: 1.9, handS: 1.45, hands: [arm ? (j) => [j.sh + .55, 2.2, j.chest[2] + .7] : (j) => [j.sh + .2, .35, j.chest[2] + .6], (j) => [-j.sh - .2, .35, j.chest[2] + .6]], grips: [!!arm, false] });
+  set(k, 9, () => k.loft(mix(skin, '#d0a870', .4), J.rings.slice(1, 8).map((r) => [0, r[1] - r[4] * .25, r[2] + r[4] * .28, r[3] * .8, r[4] * .72]), 14));
   tail(k, skin, J.hip, [[0, -.5, -.85], [.3, -.75, -1.6]], [.32, .18, .04]); spots(k, J, fleck, 46, .09, c.seed + 5); limbSpots(k, J, fleck, 4, .07); harness(k, J, '#5a4a30', 0); if (arm) spear(k, J.hand[0], 5.8, '#8a8478');
   headAt(k, J, 1.28, () => salamanderHead(k, skin, fleck, '#f0a818', c.seed), 4, .05);
 }
@@ -193,8 +213,8 @@ function hopdead(k, c) {
 }
 function frog(k, c) { // a giant frog, squatting
   const col = c.col(c.pick(['#4f6a32', '#6a6a30', '#3f5a40'])), pale = mix(col, '#e8d8a0', .55);
-  set(k, 7, () => { k.loft(col, [[0, .55, -1.5, .25, .2], [0, .85, -1.1, .75, .55], [0, 1.2, -.3, .95, .72], [0, 1.45, .45, .85, .6], [0, 1.55, 1, .72, .42], [0, 1.5, 1.5, .48, .24], [0, 1.45, 1.72, .1, .06]], 18, { axis: 'z' }); k.loft(pale, [[0, .45, -.9, .5, .25], [0, .62, 0, .78, .4], [0, 1, .8, .68, .34], [0, 1.22, 1.4, .42, .15]], 12, { axis: 'z' });
-    both((x) => { flesh(k, col, [x * .6, 1, -.9], [x * 1.55, .95, -.1], [.3, .42, .2]); flesh(k, col, [x * 1.55, .95, -.1], [x * 1.25, .25, -1.25], [.2, .18, .11]); flesh(k, col, [x * .62, 1.05, .75], [x * 1.05, .7, .9], [.22, .17]); flesh(k, col, [x * 1.05, .7, .9], [x * .98, .1, 1.35], [.17, .09]); for (const [bx, bz, s] of [[.98, 1.35, 1], [1.25, -1.25, 1.5]]) for (let i = -1; i < 2; i++) { const tip = [x * (bx + i * .28 * s), .05, bz + .45 * s]; k.limb(col, [x * bx, .12, bz], tip, .07, .035); k.ball(col, .07, .05, .07, ...tip); } k.ball(col, .26, .26, .26, x * .46, 1.98, .95); k.ball('#e0c838', .2, .2, .15, x * .5, 2.02, 1.09); k.ball('#100c08', .15, .05, .06, x * .52, 2.02, 1.23); }); });
+  set(k, 9, () => { k.loft(col, [[0, .55, -1.5, .25, .2], [0, .85, -1.1, .75, .55], [0, 1.2, -.3, .95, .72], [0, 1.45, .45, .85, .6], [0, 1.55, 1, .72, .42], [0, 1.5, 1.5, .48, .24], [0, 1.45, 1.72, .1, .06]], 18, { axis: 'z' }); k.loft(pale, [[0, .45, -.9, .5, .25], [0, .62, 0, .78, .4], [0, 1, .8, .68, .34], [0, 1.22, 1.4, .42, .15]], 12, { axis: 'z' });
+    both((x) => { flesh(k, col, [x * .6, 1, -.9], [x * 1.55, .95, -.1], [.3, .42, .2]); flesh(k, col, [x * 1.55, .95, -.1], [x * 1.25, .25, -1.25], [.2, .18, .11]); flesh(k, col, [x * .62, 1.05, .75], [x * 1.05, .7, .9], [.22, .17]); flesh(k, col, [x * 1.05, .7, .9], [x * .98, .1, 1.35], [.17, .09]); for (const [bx, bz, s] of [[.98, 1.35, 1], [1.25, -1.25, 1.5]]) for (let i = -1; i < 2; i++) { const tip = [x * (bx + i * .28 * s), .05, bz + .45 * s]; k.limb(col, [x * bx, .12, bz], tip, .07, .035); k.ball(col, .07, .05, .07, ...tip); } k.ball(col, .26, .26, .26, x * .46, 1.98, .95); set(k, 7, () => k.ball('#e0c838', .2, .2, .15, x * .5, 2.02, 1.09)); k.ball('#100c08', .15, .05, .06, x * .52, 2.02, 1.23); }); });
   if (!k.lo) { k.loft('#3a140e', [[-.66, 1.38, 1.05, .02, .02], [-.4, 1.36, 1.55, .025, .025], [0, 1.37, 1.74, .025, .025], [.4, 1.36, 1.55, .025, .025], [.66, 1.38, 1.05, .02, .02]], 6); for (let i = 0; i < 14; i++) { const q = i * 2.4; k.ball(mix(col, '#101008', .5), .12, .06, .14, Math.sin(q) * .62, 1.85 - Math.abs(Math.sin(q)) * .28, -.7 + i * .12); } }
 }
 // yellowish, long-armed, bandy-legged, black-haired; bright waistcoats, baggy breeches, good boots
@@ -308,16 +328,29 @@ function setpriest(k, c) {
   const J = body(k, { H: 5.7, B: 1.02, skin, legC: '#5a1410', shinC: mage ? undefined : '#5a1410', sleeve: mage ? '#8a1a14' : BLOOD, long: mage, boot: '#3a2416', hands: [[.2, .5, .15], null], grips: [true, false] });
   if (mage) { robe(k, J, '#8a1a14', '#d8b040'); set(k, 2, () => flesh(k, '#8a1a14', J.elbow[0], J.hand[0], [.2, .16])); }
   else { legion(k, J, rank); if (rank > 1) cloak(k, J, rank > 2 ? '#2a0c0a' : '#8a1a14', .6); }
+  if (!mage) set(k, 2, () => { const a = around(J, .97), m = around(J, .66), col = rank > 2 ? '#d8b040' : COPPER; k.loft(col, [[0, a.p[1] - .3, a.p[2] + .05, a.rx * 1.16, a.rz * 1.3], [0, a.p[1], a.p[2], a.rx * .92, a.rz * 1.14], [0, a.p[1] + .12, a.p[2], a.rx * .46, a.rz * .8]], 18, { open: 1 }); if (rank > 1) { const z = m.p[2] + m.rz * 1.24; k.ball(col, .2, .24, .05, 0, m.p[1], z); k.ball(BLOOD, .09, .11, .05, 0, m.p[1], z + .03); both((x) => k.limb(col, [x * .05, m.p[1] - .2, z], [x * .2, m.p[1] - .46, z + .02], .04, .012)); } });
+  else both((x) => { const i = x > 0 ? 0 : 1; set(k, 2, () => flesh(k, '#b8201a', lerp(J.elbow[i], J.hand[i], .3), lerp(J.elbow[i], J.hand[i], .85), [.21, .15])); });
   rank > 2 ? wasStick2(k, J.hand[0], '#1a1210') : wasStick2(k, J.hand[0], rank > 1 ? '#7a4a2a' : '#c8b488');
   if (!mage) mace(k, add(J.hand[1], [0, -.25, -.1]));
   headAt(k, J, .93, () => { c.head('bald', skin, c.pick(HAIR)); if (mage) set(k, 3, () => { k.loft('#8a1a14', [[0, .5, -.14, .36, .34], [0, .8, -.06, .39, .4], [0, 1.02, -.07, .2, .22], [0, 1.08, -.07, .03, .03]], 14); k.limb('#8a1a14', [0, .82, .24], [0, .66, .7], .14, .05); both((x) => k.box('#8a1a14', .14, .36, .06, x * .2, .96, -.1)); }); else setHelm(k, rank > 2 ? '#c8843c' : COPPER); });
 }
 function wasStick2(k, at, col) { const x = at[0], z = at[2] + .05; set(k, 1, () => { k.cyl(col, .045, .045, 3.3, x, .35, z, 7); both((s) => k.limb(col, [x, .4, z], [x + s * .17, .04, z], .04, .025)); k.limb(col, [x, 3.6, z], [x, 3.94, z + .14], .055, .07); k.limb(col, [x, 3.94, z + .14], [x, 3.76, z + .55], .075, .035); both((s) => k.box(col, .055, .2, .055, x + s * .07, 3.95, z + .07)); }); }
+// Set's lay followers are of any people: mostly human, with some goblins, lizard folk and small folk; robes or padded coats
 function cultist(k, c) {
-  const skin = c.col(c.pick(SKIN)), col = c.pick(['#6e1c18', '#561414', '#7a2a1c', '#4a1a1c']), hood = c.R() < .5, arm = c.pick(['dagger', 'dagger', null, 'staff']);
-  const J = body(k, { H: c.pick([5.4, 5.6, 5.75]), B: c.pick([.9, 1, 1.05]), skin, torsoC: '#7a6a52', legC: col, sleeve: col, long: true, hands: [arm ? [.19, .48, .14] : [.04, .52, .2], arm ? null : [-.04, .52, .2]], grips: [!!arm, false] });
-  robe(k, J, col, c.pick(['#c8a050', '#1a1210', '#b0683a'])); if (arm === 'dagger') blade(k, J.hand[0], 1.1, .2, 1.3); if (arm === 'staff') wasStick2(k, J.hand[0], '#4a3424');
-  headAt(k, J, .93, () => { c.head(c.R() < .3 ? 'woman' : 'man', skin, c.pick(HAIR)); if (hood) set(k, 3, () => k.loft(col, [[0, -.02, -.2, .4, .24], [0, .4, -.2, .43, .34], [0, .76, -.14, .42, .38], [0, 1.02, -.12, .26, .3], [0, 1.1, -.14, .03, .05]], 16, { fold: .03, n: 9 })); });
+  const r = c.R(), race = r < .68 ? 'human' : r < .8 ? 'goblin' : r < .9 ? 'lizard' : 'small';
+  const skin = c.col(race === 'goblin' ? c.pick(['#b4983c', '#a89038']) : race === 'lizard' ? c.pick(['#4a6a3a', '#556e44']) : c.pick(SKIN)), col = c.pick(['#6e1c18', '#561414', '#7a2a1c', '#4a1a1c']), hood = c.R() < .45, padded = c.R() < .35, arm = c.pick(['dagger', 'dagger', 'staff', 'flail', null]);
+  const H = race === 'goblin' ? 4.1 : race === 'small' ? c.pick([3.4, 4.3]) : c.pick([5.4, 5.6, 5.75]);
+  const J = body(k, { H, B: c.pick([.9, 1, 1.05]), skin, torsoC: padded ? '#8a7450' : '#7a6a52', legC: padded ? '#3a2420' : col, sleeve: padded ? '#7a1a16' : col, long: true, boot: '#3a2416', hands: [arm ? [.19, .48, .14] : [.04, .52, .2], arm ? null : [-.04, .52, .2]], grips: [!!arm, false] });
+  const trim = c.pick(['#c8a050', '#1a1210', '#b0683a']);
+  if (padded) { tunic(k, J, '#8a7450', J.hipY * .6, 3, 1.12); skirt(k, J, col, J.hipY * .4, 1.2, .05, 3, .1); belt(k, J, .14, '#2e1a10', 1.22, .16); if (!k.lo) set(k, 1, () => { for (let i = -2; i <= 2; i++) { const a = around(J, .35), b = around(J, .85); k.limb('#6a5636', [i * a.rx * .34, a.p[1], a.p[2] + a.rz * 1.14 - Math.abs(i) * .05], [i * b.rx * .34, b.p[1], b.p[2] + b.rz * 1.12 - Math.abs(i) * .05], .02, .02); } }); }
+  else robe(k, J, col, trim);
+  set(k, 2, () => { const m = around(J, .72), z = m.p[2] + m.rz * 1.24, u = J.u; both((x) => { k.limb('#c8843c', [0, m.p[1] - .1 * u, z], [x * .14 * u, m.p[1] + .16 * u, z - .02], .035 * u, .016 * u); }); k.limb('#c8843c', [0, m.p[1] - .32 * u, z], [0, m.p[1] - .1 * u, z], .03 * u, .035 * u); });
+  if (arm === 'dagger') blade(k, J.hand[0], 1.1, .2, 1.3); if (arm === 'staff') wasStick2(k, J.hand[0], '#4a3424');
+  if (arm === 'flail') { const h = J.hand[0]; set(k, 1, () => k.cyl(WOOD, .05, .05, 1.3, h[0], h[1] - .25, h[2] + .08, 7)); set(k, 2, () => { k.limb('#5a5c60', [h[0], h[1] + 1.05, h[2] + .08], [h[0] + .35, h[1] + .5, h[2] + .2], .025, .025); k.ball('#5a5c60', .15, .15, .15, h[0] + .38, h[1] + .4, h[2] + .2); for (let i = 0; i < 6; i++) k.box('#5a5c60', .4, .04, .04, h[0] + .38, h[1] + .38, h[2] + .2, 0, i, i * .9); }); }
+  const cowl = () => set(k, 3, () => k.loft(col, [[0, -.02, -.2, .4, .24], [0, .4, -.2, .43, .34], [0, .76, -.14, .42, .38], [0, 1.02, -.12, .26, .3], [0, 1.1, -.14, .03, .05]], 16, { fold: .03, n: 9 }));
+  if (race === 'goblin') headAt(k, J, 1.25, () => { skull(k, skin, { w: 1.08, jaw: .92, nose: .08 }); both((x) => eyeball(k, x * .125, .46, .29, .075, '#181004', '#ffd83a')); ears(k, skin, .46, .55, .2); fangs(k, .2, .31, .18, .05, 4); if (hood) cowl(); });
+  else if (race === 'lizard') headAt(k, J, 1.05, () => { k.loft(skin, [[0, .2, -.2, .24, .22], [0, .34, .06, .33, .27], [0, .3, .34, .27, .2], [0, .25, .66, .18, .13], [0, .24, .9, .13, .1], [0, .23, .98, .05, .04]], 14, { axis: 'z' }); k.loft(mix(skin, '#e8d898', .5), [[0, .09, -.1, .22, .1], [0, .09, .3, .2, .08], [0, .11, .66, .13, .06], [0, .13, .9, .08, .03]], 10, { axis: 'z' }); both((x) => eyeball(k, x * .22, .5, .22, .07, '#0c0804', '#e0b028', 1)); fangs(k, .1, .86, .22, .09, 5); if (hood) cowl(); });
+  else headAt(k, J, race === 'small' ? 1.2 : .93, () => { const hair = c.pick(HAIR); c.head(c.R() < .35 ? 'woman' : 'man', skin, hair); if (!hood && c.R() < .5) set(k, 4, () => both((x) => k.box('#8a1410', .03, .2, .02, x * .17, .3, .3, 0, x * .3))); if (hood) cowl(); });
 }
 /* Priests of the old knowledge and their guardians: spindly, ibis- or baboon-headed */
 function ibisguard(k, c) {
@@ -330,30 +363,47 @@ function ibisguard(k, c) {
   if (!great) { headAt(k, J, 1.02, () => { set(k, 3, () => k.loft('#2a5a8a', [[0, -.35, -.12, .44, .2], [0, .1, -.18, .42, .22], [0, .5, -.14, .34, .25], [0, .72, -.05, .2, .22], [0, .78, -.04, .03, .05]], 16, { fold: .04, n: 14 })); const w = '#e8e4d8'; k.loft(w, [[0, -.05, -.04, .15, .15], [0, .2, 0, .18, .2], [0, .46, .04, .24, .28], [0, .64, .02, .16, .2], [0, .7, .02, .03, .04]], 14); set(k, 0, () => { k.limb('#2a2420', [0, .42, .24], [0, .34, .62], .095, .07); k.limb('#2a2420', [0, .34, .62], [0, .14, .92], .07, .045); k.limb('#2a2420', [0, .14, .92], [0, -.14, 1.06], .045, .015); }); both((x) => eyeball(k, x * .2, .46, .2, .055, '#ffb828')); }, 8); }
   else headAt(k, J, .95, () => c.head('baboon', mix(skin, '#888', .3), '#8a7a5a'), 8);
 }
+const CAPS = { spotted: ['#e8e2d2', 4.2, .62], red: ['#c01c14', 3.3, .66], blue: ['#8ab4e0', 5, .66], yellow: ['#e8d468', 5.1, .66], black: ['#1c181c', 7, .82] };
 function forester(k, c) { // pale, thin, rubber-limbed, with a mushroom cap for a head; the cap's colour is their trade
-  const cap = c.col(/spotted/.test(c.n) ? '#9a6a3a' : '#8a5a6a'), skin = '#cdc4a8', H = c.pick([4.6, 5, 5.4]);
-  const J = body(k, { H, B: .62, skin, skinT: 5, torso: 1.1, arms: 1.25, legs: .96, neckR: 1.7, sh: .7, feet: 'bare', elbow: [[1, -.6, -.2], [-1, -.6, -.2]], hands: [[.28, .42, .1], [-.3, .5, .12]], grips: [false, false] });
-  const h = J.head, u = J.u; set(k, 5, () => { k.loft('#d8ccb0', [[h[0], h[1] - .1, h[2], .22 * u, .22 * u], [h[0], h[1] + .42 * u, h[2], .26 * u, .26 * u]], 12); k.loft('#c8b898', [[h[0], h[1] + .42 * u, h[2], .24 * u, .24 * u], [h[0], h[1] + .34 * u, h[2], .86 * u, .86 * u, .03]], 26, { n: 26, open: 1 }); k.loft(cap, [[h[0], h[1] + .34 * u, h[2], .88 * u, .88 * u], [h[0], h[1] + .56 * u, h[2], .82 * u, .82 * u], [h[0], h[1] + .98 * u, h[2], .5 * u, .5 * u], [h[0], h[1] + 1.28 * u, h[2], .18 * u, .18 * u], [h[0], h[1] + 1.34 * u, h[2], .02, .02]], 20, { rough: .04 }); if (!k.lo && /spotted/.test(c.n)) for (let i = 0; i < 12; i++) { const a = i * 2.4, r = (.2 + i * .045) * u; k.ball('#ece4cc', .09 * u, .05 * u, .09 * u, h[0] + Math.cos(a) * r, h[1] + (1.26 - (r / u) ** 2 * 1.05) * u, h[2] + Math.sin(a) * r); } });
+  const kind = Object.keys(CAPS).find((t) => c.n.includes(t)) || c.pick(['spotted', 'red', 'blue', 'blue', 'yellow', 'yellow']), [capC, H, B] = CAPS[kind], cap = c.col(capC), skin = '#cdc4a8', elder = kind === 'black';
+  const J = body(k, { H, B, skin, skinT: 5, torso: 1.1, arms: 1.25, legs: .96, neckR: 1.7, sh: .7, feet: 'bare', splay: .34, elbow: [[1, -.6, -.2], [-1, -.6, -.2]], hands: [[.28, .42, .1], [-.3, .5, .12]], grips: [elder, false] });
+  const h = J.head, u = J.u, tall = kind === 'red' ? 1.18 : 1, wide = kind === 'red' ? .92 : elder ? 1.12 : 1, Y = (v) => h[1] + (.34 + (v - .34) * tall) * u;
+  set(k, 5, () => { k.loft('#d8ccb0', [[h[0], h[1] - .1, h[2], .22 * u, .22 * u], [h[0], h[1] + .42 * u, h[2], .26 * u, .26 * u]], 12); k.loft('#c8b898', [[h[0], h[1] + .42 * u, h[2], .24 * u, .24 * u], [h[0], h[1] + .34 * u, h[2], .86 * u * wide, .86 * u * wide, .03]], 26, { n: 26, open: 1 }); k.loft(cap, [[h[0], Y(.34), h[2], .88 * u * wide, .88 * u * wide], [h[0], Y(.56), h[2], .82 * u * wide, .82 * u * wide], [h[0], Y(.98), h[2], .5 * u * wide, .5 * u * wide], [h[0], Y(1.28), h[2], .18 * u, .18 * u], [h[0], Y(1.34), h[2], .02, .02]], 20, { rough: .04 }); if (!k.lo && kind === 'spotted') for (let i = 0; i < 14; i++) { const a = i * 2.4, r = (.16 + i * .045) * u; k.ball('#7a5030', .1 * u, .055 * u, .1 * u, h[0] + Math.cos(a) * r, h[1] + (1.27 - (r / u) ** 2 * 1.05) * u, h[2] + Math.sin(a) * r); } });
   both((x) => set(k, 7, () => k.ball('#1a1410', .07 * u, .09 * u, .05 * u, h[0] + x * .1 * u, h[1] + .16 * u, h[2] + .22 * u)));
-  if (c.R() < .6) harness(k, J, '#6a5a40', 1);
+  set(k, 5, () => { k.ball('#2a1a14', .07 * u, .035 * u, .03 * u, h[0], h[1] - .02 * u, h[2] + .23 * u); both((x) => { const i = x > 0 ? 0 : 1; k.ball(skin, .17 * u * B, .24 * u * B, .17 * u * B, ...J.hand[i]); }); if (elder) for (let i = 0; i < 9; i++) { const a = i * .7 - 2.8; k.limb('#b8ac90', [h[0] + Math.sin(a) * .7 * u, h[1] + .36 * u, h[2] + Math.cos(a) * .7 * u], [h[0] + Math.sin(a) * .74 * u, h[1] - (.3 + (i % 3) * .2) * u, h[2] + Math.cos(a) * .74 * u], .03 * u, .008); } if (!k.lo) for (let i = 0; i < 7; i++) { const a = around(J, .2 + i * .11), q = i * 2.4; k.ball(mix(cap, skin, .55), .08, .05, .08, Math.sin(q) * a.rx, a.p[1], a.p[2] + Math.cos(q) * a.rz); } });
+  if (elder) staff(k, J.hand[0], H + .4, (x, y, z) => set(k, 5, () => k.ball(cap, .42, .2, .42, x, y, z)));
+  else if (c.R() < .45) harness(k, J, '#6a5a40', 1);
 }
-// tall, spindly-limbed, large hairless head with two small curved horns
+// tall, spindly-limbed, large hairless head with two small curved horns; three fingers and a thumb; the crew's orange jumpsuits
+function thinHand(k, col, at, dir, s) {
+  if (k.lo) return k.ball(col, s * .12, s * .16, s * .12, ...at);
+  const f = unit(dir), side = Math.abs(f[1]) > .97 ? [1, 0, 0] : unit([-f[2], 0, f[0]]);
+  set(k, 4, () => { k.ball(col, .08 * s, .11 * s, .07 * s, ...add(at, mul(f, .06 * s))); for (let i = -1; i < 2; i++) { const a = add(add(at, mul(f, .12 * s)), mul(side, i * .065 * s)), m = add(a, add(mul(f, .2 * s), mul(side, i * .03 * s))), t = add(m, add(mul(f, .17 * s), [0, 0, .04 * s])); k.limb(col, a, m, .034 * s, .027 * s, 5); k.limb(col, m, t, .027 * s, .018 * s, 5); } const t0 = add(at, mul(side, -.08 * s)); k.limb(col, t0, add(t0, add(mul(f, .2 * s), [0, 0, .12 * s])), .04 * s, .022 * s, 5); });
+}
 function rudishva(k, c) {
-  const skin = c.col(c.pick(['#a5784e', '#7a4a30', '#8e603c'])), suit = c.pick(['#c8641c', '#3a78b8', '#c8641c']), bot = /robot|tactical|security/.test(c.n);
-  const J = body(k, { H: 7.6, B: .74, skin, torso: 1, legs: 1.1, arms: 1.2, sh: .74, torsoC: /malachite/.test(c.n) ? '#2a7a58' : suit, legC: /malachite/.test(c.n) ? '#2a7a58' : suit, sleeve: suit, boot: '#4a4c52', handS: 1.2, hands: [null, null] });
-  harness(k, J, '#5a5c64', 1); set(k, 6, () => k.ball('#6ae8ff', .07, .07, .05, 0, around(J, .12).p[1], around(J, .12).p[2] + around(J, .12).rz * 1.22));
-  headAt(k, J, 1, () => { k.loft(skin, [[0, -.03, 0, .12, .13], [0, .14, .07, .18, .2], [0, .34, .05, .28, .3], [0, .58, -.02, .42, .44], [0, .84, -.07, .44, .47], [0, 1.04, -.1, .28, .32], [0, 1.1, -.1, .04, .05]], 18); both((x) => { eyeball(k, x * .14, .44, .28, .075, '#140c08', bot ? '#202428' : '#e8c068'); set(k, 0, () => { k.limb('#d8c8a0', [x * .26, .9, .1], [x * .42, 1.16, .06], .075, .045); k.limb('#d8c8a0', [x * .42, 1.16, .06], [x * .4, 1.38, -.1], .045, .006); }); }); if (!k.lo) { k.box('#3a1c10', .18, .025, .04, 0, .19, .26); set(k, 2, () => k.ball('#3ac8e8', .05, .05, .05, -.4, .62, .04)); } if (bot) fangs(k, .17, .28, .14, .07, 4); });
+  const skin = c.col(c.pick(['#a5784e', '#7a4a30', '#8e603c'])), bot = /robot|tactical|security/.test(c.n), suit = /malachite/.test(c.n) ? '#2a7a58' : c.pick(['#c8641c', '#c8641c', '#b85a1c']), trim = mix(suit, '#200800', .42), web = '#5a5c64';
+  const J = body(k, { H: 7.6, B: .74, skin, torso: 1, legs: 1.1, arms: 1.2, sh: .74, torsoC: suit, legC: suit, sleeve: suit, boot: '#4a4c52', noHands: true, hands: [null, null] });
+  both((x) => { const i = x > 0 ? 0 : 1; thinHand(k, skin, J.hand[i], unit(sub(J.hand[i], J.elbow[i])), J.u * .9); set(k, 2, () => k.limb('#8a8e94', lerp(J.elbow[i], J.hand[i], .82), lerp(J.elbow[i], J.hand[i], .96), .12, .11)); set(k, 1, () => k.limb(web, lerp(J.knee[i], J.ankle[i], .7), lerp(J.knee[i], J.ankle[i], .8), .15, .15)); });
+  harness(k, J, web, 1); belt(k, J, .34, web, 1.14, .12);
+  set(k, 3, () => { const n = around(J, 1.0); k.loft(trim, [[0, J.neck[1] - .1, J.neck[2], .25, .25], [0, J.neck[1] + .14, J.neck[2] + .03, .22, .22]], 12, { open: 1 }); if (!k.lo) k.limb(trim, [0, n.p[1], n.p[2] + n.rz * 1.12], [0, around(J, .4).p[1], around(J, .4).p[2] + around(J, .4).rz * 1.14], .03, .03); });
+  set(k, 6, () => k.ball('#6ae8ff', .07, .07, .05, 0, around(J, .12).p[1], around(J, .12).p[2] + around(J, .12).rz * 1.22));
+  if (!k.lo) { const w = around(J, .12); for (const [q, col] of [[-.9, '#3a3c44'], [1.2, '#6a6c74']]) set(k, 2, () => k.box(col, .26, .34, .16, Math.sin(q) * w.rx * 1.24, w.p[1] - .36, w.p[2] + Math.cos(q) * w.rz * 1.26, 0, q)); if (c.R() < .4) set(k, 2, () => k.limb('#9aa0a8', J.hand[0], add(J.hand[0], [0, .05, 1.1]), .09, .06)); }
+  headAt(k, J, 1, () => { k.loft(skin, [[0, -.03, 0, .12, .13], [0, .14, .07, .18, .2], [0, .34, .05, .28, .3], [0, .58, -.02, .42, .44], [0, .84, -.07, .44, .47], [0, 1.04, -.1, .28, .32], [0, 1.1, -.1, .04, .05]], 18); both((x) => { eyeball(k, x * .14, .44, .28, .075, '#140c08', bot ? '#202428' : '#e8c068'); set(k, 0, () => { k.limb('#d8c8a0', [x * .26, .9, .1], [x * .42, 1.16, .06], .075, .045); k.limb('#d8c8a0', [x * .42, 1.16, .06], [x * .4, 1.38, -.1], .045, .006); }); }); if (!k.lo) { k.box('#3a1c10', .18, .025, .04, 0, .19, .26); for (let i = 0; i < 1 + c.seed % 4; i++) set(k, 2, () => k.ball(['#3ac8e8', '#e85a3a', '#58d868', '#e8d040'][i], .045, .045, .045, .41, .66 - i * .1, -.02 - i * .09)); } if (bot) fangs(k, .17, .28, .14, .07, 4); });
 }
 // four yellow eyes on a spade head, six limbs, a long body carried upright on the hind pair
 function kaliyani(k, c) {
   const skin = c.col(c.pick(['#a8843c', '#9a7a34', '#b0924a'])), dark = mix(skin, '#000', .35), P = [[0, .55, -3], [0, .75, -2.2], [0, 1.3, -1.3], [0, 2.2, -.55], [0, 3.2, -.2], [0, 4.3, -.05], [0, 5.1, .05], [0, 5.6, .2]], R = [.05, .2, .38, .46, .42, .45, .24, .2];
-  set(k, 7, () => { k.tube(skin, P.map((p, i) => [...p, R[i] * 1.05, R[i]]), k.lo ? 8 : 14, {}, [0, 1, 0]); if (!k.lo) for (let i = 1; i < 6; i++) k.ball(dark, .1, .16, .1, 0, P[i][1], P[i][2] - R[i] * .95); });
+  set(k, 9, () => { k.tube(skin, P.map((p, i) => [...p, R[i] * 1.05, R[i]]), k.lo ? 8 : 14, {}, [0, 1, 0]); if (!k.lo) for (let i = 1; i < 6; i++) k.ball(dark, .1, .16, .1, 0, P[i][1], P[i][2] - R[i] * .95); });
   const limbs = [[[.35, 2.1, -.7], [.95, 1.5, -.1], [.72, .1, -.35], .2], [[.38, 3.55, -.1], [1.05, 3.1, .45], [.55, 3.35, 1.25], .11], [[.4, 4.6, -.05], [1.15, 4.1, .2], [1.05, 4.2, 1.15], .18]];
-  both((x) => limbs.forEach(([a, b, d, r], i) => set(k, 7, () => { const m = (p) => [x * p[0], p[1], p[2]]; flesh(k, skin, m(a), m(b), [r, r * 1.1, r * .7]); flesh(k, skin, m(b), m(d), [r * .7, r * .75, r * .42]); hand(k, skin, m(d), i ? [0, -.2, 1] : [0, -.3, 1], i === 1 ? 1.2 : 1.7, dark, i === 2 && x > 0); })));
-  const armed = c.pick(['sword', 'spear', null]); if (armed === 'sword') blade(k, [1.05, 4.2, 1.2], 2.6, 1); if (armed === 'spear') spear(k, [1.05, 4.2, 1.2], 6.5);
-  set(k, 1, () => { k.ring('#4a3020', .48, .07, 0, 3.0, -.2); k.ring('#4a3020', .5, .07, 0, 4.25, -.05); k.limb('#4a3020', [-.42, 4.6, .3], [.4, 3.0, .3], .06, .06); k.limb('#4a3020', [.42, 4.6, .3], [-.4, 3.0, .3], .06, .06); if (!k.lo) for (let i = 0; i < 7; i++) { const q = -1.5 + i * .5; k.box(c.pick(['#6a4a30', '#8a6a3a']), .16, .26, .13, Math.sin(q) * .5, 2.68, -.2 + Math.cos(q) * .5, 0, q); if (i % 2) set(k, 7, () => k.ball(c.pick(['#38b8a0', '#d8b040', '#b04060']), .07, .08, .07, Math.sin(q) * .52, 3.04, -.2 + Math.cos(q) * .52)); } });
+  both((x) => limbs.forEach(([a, b, d, r], i) => set(k, 9, () => { const m = (p) => [x * p[0], p[1], p[2]]; flesh(k, skin, m(a), m(b), [r, r * 1.1, r * .7]); flesh(k, skin, m(b), m(d), [r * .7, r * .75, r * .42]); hand(k, skin, m(d), i ? [0, -.2, 1] : [0, -.3, 1], i === 1 ? 1.2 : 1.7, dark, i === 2 && x > 0); })));
+  const armed = c.pick(['sword', 'spear', 'daggers']);
+  if (armed === 'sword') blade(k, [1.05, 4.2, 1.2], 2.8, 1.2);
+  if (armed === 'spear') { spear(k, [1.05, 4.2, 1.2], 6.5); if (!k.lo) set(k, 2, () => { for (let i = 0; i < 3; i++) both((x) => k.limb(IRON, [1.05, 6.95 - i * .2, 1.24], [1.05 + x * .17, 6.72 - i * .2, 1.24], .035, .004, 4)); }); }
+  if (armed === 'daggers') both((x) => blade(k, [x * 1.05, 4.2, 1.2], 1.3, 1.3, 1.1));
+  if (!k.lo) for (let i = 0; i < 14; i++) { const q = i * TAU / 14 + .2, y = i % 2 ? 4.25 : 3.0, r = .53, p = [Math.sin(q) * r, y, -.15 + Math.cos(q) * r], L = .25 + (i * 7 % 5) * .08, e = [p[0] * 1.05, y - L, p[2] * 1.05]; set(k, 1, () => k.limb('#5a3a24', p, e, .014, .012, 4)); const kind = i % 4; if (kind === 0) set(k, 2, () => k.ball('#d8b040', .07, .09, .04, ...e)); else if (kind === 1) set(k, 8, () => { for (let j = -1; j < 2; j++) k.limb(['#2a1c14', '#c8a060', '#d8d0c0'][i % 3], e, [e[0] + j * .06, e[1] - .28, e[2]], .03, .004, 4); }); else if (kind === 2) set(k, 0, () => k.cyl('#e0d6b8', .05, .004, .22, e[0], e[1], e[2], 5, PI)); else set(k, 3, () => k.box(['#8a2a2a', '#2a5a6a'][i % 2], .12, .2, .04, e[0], e[1] - .2, e[2], 0, q)); }
+  set(k, 1, () => { k.ring('#4a3020', .48, .07, 0, 3.0, -.2); k.ring('#4a3020', .5, .07, 0, 4.25, -.05); k.limb('#4a3020', [-.42, 4.6, .3], [.4, 3.0, .3], .06, .06); k.limb('#4a3020', [.42, 4.6, .3], [-.4, 3.0, .3], .06, .06); if (!k.lo) for (let i = 0; i < 7; i++) { const q = -1.5 + i * .5; k.box(c.pick(['#6a4a30', '#8a6a3a']), .16, .26, .13, Math.sin(q) * .5, 2.68, -.2 + Math.cos(q) * .5, 0, q); if (i % 2) set(k, 9, () => k.ball(c.pick(['#38b8a0', '#d8b040', '#b04060']), .07, .08, .07, Math.sin(q) * .52, 3.04, -.2 + Math.cos(q) * .52)); } });
   k.push(0, 5.5, .22, 0, 1, .12);
-  set(k, 7, () => { k.loft(skin, [[0, .1, -.2, .2, .15], [0, .22, .05, .42, .2], [0, .24, .38, .56, .16], [0, .22, .66, .3, .1], [0, .2, .92, .09, .05]], 14, { axis: 'z' }); both((x) => { flesh(k, mix(skin, '#c84a3a', .4), [x * .15, .02, -.1], [x * .48, -.08, -.2], [.1, .06]); for (const [ex, ez, r] of [[.42, .42, .075], [.23, .62, .06]]) set(k, 6, () => k.ball('#f0c830', r, r, r, x * ex, .34, ez)); }); });
+  set(k, 9, () => { k.loft(skin, [[0, .1, -.2, .2, .15], [0, .22, .05, .42, .2], [0, .24, .38, .56, .16], [0, .22, .66, .3, .1], [0, .2, .92, .09, .05]], 14, { axis: 'z' }); both((x) => { flesh(k, mix(skin, '#c84a3a', .4), [x * .15, .02, -.1], [x * .48, -.08, -.2], [.1, .06]); for (const [ex, ez, r] of [[.42, .42, .075], [.23, .62, .06]]) set(k, 6, () => k.ball('#f0c830', r, r, r, x * ex, .34, ez)); }); });
   if (!k.lo) { k.box('#2a1008', .28, .03, .08, 0, .12, .76); k.box(dark, .03, .03, .2, 0, .3, .78); } fangs(k, .0, .8, .2, .16, 2); fangs(k, .07, .72, .3, .07, 6); k.pop();
 }
 /* The restless dead */
@@ -418,13 +468,23 @@ function monk(k, c, disciplined) {
   if (disciplined) both((x) => { const i = x > 0 ? 0 : 1; set(k, 1, () => flesh(k, '#4a3020', lerp(J.elbow[i], J.hand[i], .3), lerp(J.elbow[i], J.hand[i], .85), [.17, .12])); });
   headAt(k, J, .93, () => { c.head('bald', skin, '#181210'); if (disciplined) set(k, 2, () => k.ball('#b0683a', .2, .22, .06, 0, .6, -.36)); else set(k, 8, () => { for (let i = 0; i < 14; i++) { const a = PI * .45 + i / 13 * PI * 1.1; k.limb('#c8c0a8', [Math.sin(a) * .3, .7, Math.cos(a) * .3 - .04], [Math.sin(a) * .42, -.05 - (i % 3) * .12, Math.cos(a) * .38 - .1], .035, .008); } }); });
 }
-function knight(k, c) { // a gothic harness head to foot
-  const steel = c.col(c.pick(['#8a9098', '#7a7e84', '#60646c'])), trim = '#d8ac3e', surcoat = c.pick(['#c8a030', '#2a4a8a', '#8a2a1a', '#e0d8c0']), arm = c.pick(['sword', 'sword', 'mace', 'spear']);
-  const J = body(k, { H: 6, B: 1.12, skin: steel, skinT: 2, waist: .85, torsoC: steel, torsoT: 2, legC: steel, legT: 2, sleeve: steel, sleeveT: 2, boot: steel, handC: '#60646c', hands: [[.19, .48, .15], [-.2, .53, .17]], grips: [true, true] });
-  plate(k, J, steel, 2, 1.1); set(k, 2, () => { for (let i = 0; i < 4; i++) { const a = around(J, .1 - i * .11); k.loft(i % 2 ? steel : mix(steel, '#000', .2), [[0, a.p[1] - .1 - i * .06, a.p[2], a.rx * (1.2 + i * .09), a.rz * (1.2 + i * .1)], [0, a.p[1] + .1 - i * .06, a.p[2], a.rx * (1.12 + i * .08), a.rz * (1.12 + i * .09)]], 16, { open: 1 }); } both((x) => { const i = x > 0 ? 0 : 1; k.ball(steel, .42, .27, .44, x * (J.sh + .08), J.chest[1] - .02, J.chest[2]); k.ring(trim, .36, .03, x * (J.sh + .1), J.chest[1] + .02, J.chest[2], PI / 2, 0, 14); k.ball(steel, .17, .17, .17, ...J.knee[i]); k.ball(steel, .15, .15, .15, ...J.elbow[i]); k.cyl(steel, .14, .004, .34, J.elbow[i][0] + x * .14, J.elbow[i][1], J.elbow[i][2], 6, 0, 0, -x * PI / 2); }); });
-  set(k, 3, () => { const a = around(J, .55); k.box(surcoat, .52, a.p[1] - J.hipY * .5, .05, 0, J.hipY * .6, a.p[2] + a.rz * 1.3); }); cloak(k, J, surcoat === '#e0d8c0' ? '#8a2a1a' : surcoat, .5);
-  if (arm === 'sword') blade(k, J.hand[0], 3.4, 0, .5); if (arm === 'mace') mace(k, J.hand[0]); if (arm === 'spear') spear(k, J.hand[0], 7.6); shield(k, J.hand[1], 1.05, surcoat, trim);
-  headAt(k, J, 1, () => set(k, 2, () => { k.loft(steel, [[0, -.02, .02, .24, .26], [0, .2, .06, .34, .4], [0, .42, .04, .36, .42], [0, .66, -.02, .36, .4], [0, .9, -.08, .22, .26], [0, 1, -.14, .03, .05]], 16); k.box('#0a0a0c', .5, .065, .08, 0, .47, .41); k.loft(steel, [[0, .2, .4, .02, .05], [0, .36, .5, .03, .06], [0, .46, .42, .02, .03]], 8); k.box(trim, .045, .4, .045, 0, .62, .36, -.5); k.loft(steel, [[0, .2, -.34, .3, .1], [0, .12, -.56, .2, .04], [0, .1, -.68, .02, .02]], 8); }), 2);
+// the Sun-Scarred: black gothic plate chased with gold or silver, winged shoulders, a sun on the breast, a short sun lance
+function sunBadge(k, J, col, t = .72, r = .2) { const a = around(J, t), z = a.p[2] + a.rz * 1.2; set(k, 2, () => { k.ball(col, r, r, .045, 0, a.p[1], z); if (!k.lo) for (let i = 0; i < 9; i++) { const q = -PI / 2 + i * PI / 8; k.limb(col, [Math.sin(q) * r * 1.15, a.p[1] + Math.cos(q) * r * 1.15, z], [Math.sin(q) * r * 2, a.p[1] + Math.cos(q) * r * 2, z - .02], .028, .004, 4); } k.box(col, r * 3.4, .04, .04, 0, a.p[1] - r * .5, z); }); }
+function knight(k, c) {
+  const steel = c.col(c.pick(['#26262c', '#1e2026', '#2a2830'])), trim = c.pick(['#d8ac3e', '#d8ac3e', '#c4c8d0']), edge = mix(steel, '#fff', .1);
+  const J = body(k, { H: c.pick([5.8, 6, 6.2]), B: 1.12, skin: steel, skinT: 2, waist: .85, torsoC: steel, torsoT: 2, legC: steel, legT: 2, sleeve: steel, sleeveT: 2, boot: steel, handC: '#34343a', hands: [[.19, .48, .15], [-.2, .53, .17]], grips: [true, false] });
+  plate(k, J, steel, 2, 1.1); sunBadge(k, J, trim);
+  set(k, 2, () => { for (let i = 0; i < 4; i++) { const a = around(J, .1 - i * .11); k.loft(i % 2 ? steel : edge, [[0, a.p[1] - .1 - i * .06, a.p[2], a.rx * (1.2 + i * .09), a.rz * (1.2 + i * .1)], [0, a.p[1] + .1 - i * .06, a.p[2], a.rx * (1.12 + i * .08), a.rz * (1.12 + i * .09)]], 16, { open: 1 }); }
+    both((x) => { const i = x > 0 ? 0 : 1; k.ball(steel, .42, .27, .44, x * (J.sh + .08), J.chest[1] - .02, J.chest[2]); k.ring(trim, .36, .03, x * (J.sh + .1), J.chest[1] + .02, J.chest[2], PI / 2, 0, 14); k.ball(steel, .17, .17, .17, ...J.knee[i]); k.ball(steel, .15, .15, .15, ...J.elbow[i]); k.cyl(trim, .09, .004, .3, J.elbow[i][0] + x * .12, J.elbow[i][1], J.elbow[i][2], 6, 0, 0, -x * PI / 2);
+      for (const [a, b] of [[J.elbow[i], J.hand[i]], [J.knee[i], J.ankle[i]]]) k.limb(trim, add(lerp(a, b, .15), [0, 0, .15]), add(lerp(a, b, .8), [0, 0, .13]), .022, .016, 5);
+      // tall swept extrusions from the shoulders, like wings
+      const root = [x * J.sh * .75, J.chest[1], J.chest[2] - .42]; for (let j = 0; j < (k.lo ? 2 : 5); j++) { const q = j * (k.lo ? 2.6 : 1), tip = [x * (J.sh * .75 + .3 + q * .16), J.chest[1] + 2.1 - q * .34, J.chest[2] - .7 - q * .07]; k.limb(steel, root, tip, .075, .012, 5); if (!k.lo) k.limb(trim, lerp(root, tip, .55), tip, .028, .006, 4); } }); });
+  cloak(k, J, '#141218', .45);
+  const h = J.hand[0]; set(k, 1, () => k.cyl('#d8d0b8', .06, .06, 3.2, h[0], h[1] - 1.5, h[2] + .06, 8)); set(k, 2, () => { k.cyl('#141418', .1, .07, 1, h[0], h[1] + 1.7, h[2] + .06, 8); k.limb('#141418', [h[0], h[1] + 2.7, h[2] + .06], [h[0], h[1] + 3.15, h[2] + .06], .1, .006); k.ring(trim, .1, .028, h[0], h[1] + 1.8, h[2] + .06, PI / 2, 0, 10); });
+  set(k, 6, () => k.ball('#ffd860', .05, .08, .05, h[0], h[1] + 2.35, h[2] + .15));
+  both((x) => { const i = x > 0 ? 0 : 1; set(k, 2, () => k.ring('#c8743c', .12, .03, ...lerp(J.elbow[i], J.hand[i], .9), PI / 2, 0, 10)); });
+  blade(k, J.hand[1], 1.4, 0, 2.9);
+  headAt(k, J, 1, () => set(k, 2, () => { k.loft(steel, [[0, -.02, .02, .24, .26], [0, .2, .06, .34, .4], [0, .42, .04, .36, .42], [0, .66, -.02, .36, .4], [0, .9, -.08, .22, .26], [0, 1, -.14, .03, .05]], 16); set(k, 6, () => k.box('#ffb840', .42, .028, .03, 0, .48, .42)); k.box('#050506', .5, .075, .07, 0, .455, .405); k.loft(steel, [[0, .2, .4, .02, .05], [0, .36, .5, .03, .06], [0, .44, .42, .02, .03]], 8); k.box(trim, .045, .4, .045, 0, .62, .36, -.5); both((x) => { for (let j = 0; j < 3; j++) k.limb(j ? steel : trim, [x * .32, .62 - j * .09, -.08], [x * (.62 - j * .05), 1.3 - j * .24, -.34 - j * .1], .045, .006, 5); }); k.loft(steel, [[0, .2, -.34, .3, .1], [0, .12, -.56, .2, .04], [0, .1, -.68, .02, .02]], 8); }), 2);
 }
 function mephit(k, c) { // a small winged imp of fire or smoke
   const smoke = /smoke/.test(c.n), skin = c.col(smoke ? '#5a5a62' : '#c84a18'), J = body(k, { H: 3.4, B: .8, skin, lean: .3, squat: .35, arms: 1.15, claw: '#1a1008', feet: 'bare', hands: [[.3, .52, .16], [-.3, .52, .16]] });
@@ -456,14 +516,69 @@ function person(k, c) {
   if (hold === 'book') { const m = lerp(J.hand[0], J.hand[1], .5); set(k, 1, () => k.box('#7a3b2e', .9, .08, .6, m[0], m[1] - .08, m[2] + .1, .5)); set(k, 3, () => k.box('#e6dcc0', .8, .06, .52, m[0], m[1] + .0, m[2] + .1, .5)); }
   headAt(k, J, child ? 1.15 : .93, () => c.head(armoured ? 'soldier' : king ? 'king' : female ? 'woman' : poor && R() < .4 ? 'bald' : 'man', skin, hair));
 }
-// three feet and a bit, curly-haired, waistcoated, large bare feet
+/* Hair and beards over a bare head (neck at 0, crown about .95, face towards +z) */
+function hairdo(k, style, col, seed = 0) {
+  if (style === 'bald') return;
+  const cap = (lift = 0) => k.loft(col, [[0, .42, -.17, .33, .22], [0, .6, -.11, .358, .32], [0, .76 + lift * .5, -.06, .345, .37], [0, .91 + lift, -.05, .26, .29], [0, 1 + lift, -.05, .05, .06]], 16, { fold: .03, n: 13 });
+  set(k, 8, () => {
+    if (style === 'tonsure') return k.loft(col, [[0, .36, -.16, .34, .22], [0, .55, -.11, .355, .31], [0, .68, -.08, .34, .34]], 16, { open: 1 });
+    cap(style === 'curls' || style === 'mop' ? .04 : 0);
+    if (style === 'curls') { for (let i = 0; i < (k.lo ? 7 : 24); i++) { const a = i * 2.4 + seed, h = .6 + (i % 5) * .085, r = .33 - Math.max(0, h - .76) * .7, z = Math.cos(a) * r - .07; if (z > .16 && h < .78) continue; k.ball(col, .1, .095, .1, Math.sin(a) * r, h, z); } }
+    if (style === 'mop') for (let i = -3; i <= 3; i++) k.limb(col, [i * .075, .88, .14], [i * .1 + .03, .66 - (i & 1) * .05, .29], .075, .012);
+    if (style === 'long' || style === 'shaggy') k.loft(col, [[0, style === 'long' ? -.45 : -.1, -.22, .28, .1], [0, .02, -.22, .37, .16], [0, .4, -.18, .38, .24], [0, .7, -.1, .34, .3]], 14, { fold: style === 'long' ? .05 : .12, n: 10 });
+    if (style === 'braids') both((x) => { let p = [x * .31, .5, -.05]; for (let i = 0; i < (k.lo ? 2 : 6); i++) { const q = [x * (.34 + i * (k.lo ? .03 : .008)), p[1] - (k.lo ? .45 : .14), .02 + i * .025]; k.ball(col, .085, .1, .085, ...lerp(p, q, .5)); p = q; } k.ball('#a83a2a', .05, .04, .05, ...p); });
+    if (style === 'bun') { k.ball(col, .2, .19, .19, 0, .84, -.34); k.ring('#a83a2a', .13, .025, 0, .8, -.27, PI / 2 - .8, 0, 10); }
+    if (style === 'tail') { k.limb(col, [0, .66, -.36], [0, .34, -.52], .14, .09); k.limb(col, [0, .34, -.52], [0, -.08, -.46], .09, .02); k.ring('#4a2a1a', .1, .025, 0, .52, -.44, PI / 2 - .5, 0, 10); }
+  });
+}
+function beard(k, style, col) {
+  if (!style) return;
+  set(k, 8, () => {
+    if (style === 'full' || style === 'braided' || style === 'long') { const L = style === 'full' ? -.2 : -.55; k.loft(col, [[0, L, .26, .04, .035], [0, L * .45, .24, .17, .09], [0, .0, .22, .25, .15], [0, .16, .14, .29, .19], [0, .32, .04, .31, .23]], 14, { fold: .08, n: 9 }); if (style === 'braided') both((x) => { k.limb(col, [x * .09, -.3, .3], [x * .13, -.72, .32], .055, .02); k.ring('#c9a040', .045, .016, x * .115, -.56, .31, PI / 2, 0, 8); }); }
+    if (style === 'chin') k.loft(col, [[0, -.12, .26, .03, .03], [0, .02, .26, .1, .06], [0, .15, .24, .13, .07]], 10);
+    if (style !== 'sideburns' && style !== 'chin') both((x) => k.limb(col, [x * .02, .3, .36], [x * .17, .2, .31], .04, .012, 5));
+    if (style === 'sideburns') both((x) => k.loft(col, [[x * .24, .12, .14, .06, .07], [x * .3, .32, .08, .07, .11], [x * .31, .55, .02, .05, .09]], 8));
+  });
+}
+const headwear = {
+  cap: (k, col, seed) => set(k, 3, () => { k.loft(col, [[0, .72, -.05, .38, .4], [0, .92, -.07, .34, .36], [0, 1.06, -.12, .2, .24], [0, 1.1, -.14, .03, .04]], 14); k.limb(['#c8402a', '#d8d0b0', '#3a7a4a'][seed % 3], [.3, .86, -.05], [.52, 1.28, -.34], .055, .006); }),
+  brim: (k, col) => set(k, 3, () => { k.cyl(col, .56, .54, .06, 0, .74, -.04, 18); k.loft(col, [[0, .76, -.04, .36, .37], [0, 1.02, -.05, .3, .31], [0, 1.08, -.05, .06, .06]], 14); k.ring('#c8a050', .35, .03, 0, .82, -.04, PI / 2, 0, 14); }),
+  scarf: (k, col) => set(k, 3, () => { k.loft(col, [[0, .46, -.2, .34, .24], [0, .68, -.1, .375, .37], [0, .9, -.07, .28, .31], [0, 1.01, -.07, .04, .05]], 16, { fold: .02, n: 9 }); k.ball(col, .11, .08, .09, 0, .48, -.42); k.limb(col, [0, .46, -.42], [.1, .14, -.44], .07, .012); }),
+  hood: (k, col) => set(k, 3, () => k.loft(col, [[0, -.05, -.2, .38, .24], [0, .4, -.2, .42, .34], [0, .76, -.14, .41, .38], [0, 1.02, -.12, .25, .29], [0, 1.1, -.14, .03, .05]], 16, { fold: .03, n: 9 })),
+  helm: (k, col) => set(k, 2, () => { k.loft(col, [[0, .62, -.05, .39, .41], [0, .84, -.05, .37, .39], [0, 1.01, -.06, .2, .22], [0, 1.08, -.06, .03, .03]], 16); k.ring(mix(col, '#000', .3), .39, .035, 0, .65, -.05, PI / 2, 0, 16); }),
+};
+// a row of studs round the body, for studded leather
+function studs(k, J, col, rows = 3) { if (k.lo) return; set(k, 2, () => { for (let i = 0; i < rows; i++) { const a = around(J, .25 + i * .7 / rows); for (let j = 0; j < 11; j++) { const q = (j + (i % 2) / 2) / 11 * TAU; k.ball(col, .022, .022, .022, a.p[0] + Math.sin(q) * a.rx * 1.14, a.p[1], a.p[2] + Math.cos(q) * a.rz * 1.14); } } }); }
+function apron(k, J, col, from = .34) { const a = around(J, from), u = J.u; set(k, 3, () => { const z = a.p[2] + a.rz * 1.36; k.loft(col, [[0, J.hipY * .36, z + .12 * u, a.rx * .82, .03], [0, J.hipY * .75, z + .07 * u, a.rx * .72, .03], [0, a.p[1], z, a.rx * .56, .025]], 12, { fold: .03, n: 7 }); }); }
+function sling(k, J, x) { const a = around(J, .1); if (k.lo) return; set(k, 1, () => { k.limb('#6a4a2a', [x * a.rx * 1.12, a.p[1], a.p[2] + .05], [x * a.rx * 1.2, a.p[1] - .42, a.p[2] + .18], .018, .018, 5); k.ball('#4a3020', .07, .09, .06, x * a.rx * 1.2, a.p[1] - .45, a.p[2] + .18); }); }
+/* Small folk: about three feet tall, curly-headed, with large bare feet. Men and women; working folk, fighters in studded
+   leather, hooded thieves and their leaders */
 function halfling(k, c) {
-  const skin = c.col(c.pick(['#d8ac88', '#c99a72', '#b98a62'])), hair = c.pick(['#5a3a20', '#8a5a28', '#2a1c12']), col = c.pick(['#6a7a3a', '#8a4a2a', '#3a5a6a', '#7a3a4a']), auto = /children automatons|automaton/.test(c.n), war = c.role === 'war' || /thieves|fighter/.test(c.n);
+  const R = c.R, n = c.n, auto = /automaton/.test(n), chief = /phlebotomas|plumthorn|chief/.test(n), second = /roskelly|carloman|lieutenant/.test(n), thief = /thie(f|ves)/.test(n), fighter = !thief && /fighter|guard/.test(n);
+  const female = /female|kerrie|phoebe/.test(n) || !chief && !/\bmale|big jacoby|milo|corbel/.test(n) && R() < (fighter || thief || second ? .3 : .45);
   if (auto) k.mono = '#b08a4a';
-  const J = body(k, { H: 3.25, B: 1.12, legs: .86, skin, torsoC: '#d8ccb0', legC: c.pick(['#5a4028', '#3a3a44']), sleeve: '#d8ccb0', long: false, feet: 'bare', footS: 1.6, hands: [war ? [.22, .47, .14] : null, null], grips: [war, false] });
-  plate(k, J, col, 3, 1.1); belt(k, J, .14); skirt(k, J, col, J.hipY * .78, 1.15, .12);
-  if (war) blade(k, J.hand[0], 1.2);
-  headAt(k, J, 1.3, () => { c.head('man', skin, hair); set(k, 8, () => { for (let i = 0; i < (k.lo ? 5 : 16); i++) { const a = i * 2.4; k.ball(hair, .12, .11, .12, Math.sin(a) * .27, .74 + (i % 4) * .07, Math.cos(a) * .25 - .08); } }); });
+  const skin = c.col(c.pick(['#d8ac88', '#c99a72', '#b98a62', '#e0b896'])), hair = c.pick(['#5a3a20', '#8a5a28', '#2a1c12', '#a0602a', '#c89a58']), shirt = c.pick(['#d8ccb0', '#c8b890', '#b8c0b8', '#d0a888']);
+  const coat = c.pick(['#6a7a3a', '#8a4a2a', '#3a5a6a', '#7a3a4a', '#b0842a', '#4a6a4a', '#7a5a8a']), legs = c.pick(['#5a4028', '#3a3a44', '#6a5a3a']), B = chief ? 1.3 : female ? 1.02 : c.pick([1, 1.12, 1.24]);
+  const arm = chief ? 'axe' : second ? 'sword' : thief ? 'dagger' : fighter ? c.pick(['spear', 'spear', 'club']) : null;
+  const J = body(k, { H: c.pick([3.05, 3.2, 3.35]) + (chief ? .15 : 0), B, legs: .86, sh: female ? .64 : .7, waist: female ? .86 : 1.08, skin, torsoC: chief ? '#70747a' : shirt, torsoT: chief ? 2 : 3, legC: female && !fighter && !thief ? shirt : legs, sleeve: chief ? '#70747a' : thief ? '#2e2a2c' : shirt, sleeveT: chief ? 2 : 3, long: chief || thief || R() < .4, feet: 'bare', footS: 1.6, hands: [arm ? [.22, .47, .14] : null, fighter || chief ? [-.2, .5, .17] : null], grips: [!!arm, fighter || chief] });
+  if (!k.lo) set(k, 8, () => both((x) => { const an = J.ankle[x > 0 ? 0 : 1], u = J.u * 1.6; for (let i = 0; i < 5; i++) k.ball(mix(hair, '#000', .15), .03 * u, .025 * u, .035 * u, an[0] + (i % 3 - 1) * .045 * u, an[1] - .14 * u, an[2] + (.12 + i * .045) * u); }));
+  if (chief) { scales(k, J, '#8a8e94', .1, .98, 8, 16); skirt(k, J, '#5a5e66', J.hipY * .6, 1.18, .12, 2); belt(k, J, .14, '#3a2414', 1.18, .14); cloak(k, J, '#7a1a2a', .45); set(k, 8, () => k.ring('#d8c8a8', .34, .1, 0, J.chest[1] + .1, J.chest[2] - .05, PI / 2 - .25, 0, 14)); shield(k, J.hand[1], .72, '#5a2a20', '#b08a3c'); }
+  else if (fighter) { plate(k, J, '#6a4424', 1, 1.12); studs(k, J, '#b8b4a8'); strips(k, J, '#4a2e18', J.hipY * .66, 10); belt(k, J, .14, '#2e1c10', 1.2, .14); shield(k, J.hand[1], .72, c.pick(['#7a4b2a', '#5a3a1a', '#6a5a2a'])); sling(k, J, 1); }
+  else if (thief) { plate(k, J, '#3a2c22', 1, 1.11); skirt(k, J, '#2e2420', J.hipY * .7, 1.14, .12, 1); belt(k, J, .14, '#1a1210', 1.18, .12); harness(k, J, '#2a1c14', 1); sling(k, J, -1); }
+  else if (second) { tunic(k, J, coat, J.hipY * .42, 3, 1.14); belt(k, J, .14, '#2e2016', 1.24, .14); if (!k.lo) set(k, 2, () => { for (let i = 0; i < 4; i++) { const a = around(J, .34 + i * .18); k.ball('#d8b040', .035, .035, .025, 0, a.p[1], a.p[2] + a.rz * 1.18); } }); }
+  else if (female) { plate(k, J, coat, 3, 1.1); skirt(k, J, c.pick(['#6a4a5a', '#4a6a5a', '#8a5a3a', '#5a5a7a', '#9a7a3a']), J.hipY * .22, 1.4, .24, 3, .1); if (R() < .6) apron(k, J, c.pick(['#e8e2d0', '#d8c8a0', '#c8d0c0'])); belt(k, J, .24, '#4a3020', 1.14, .1); }
+  else { plate(k, J, coat, 3, 1.12); belt(k, J, .14, '#3a2414', 1.16, .12); skirt(k, J, coat, J.hipY * .8, 1.1, .12); if (!k.lo) set(k, 2, () => { for (let i = 0; i < 3; i++) { const a = around(J, .3 + i * .2); k.ball('#d8b040', .03, .03, .02, .05, a.p[1], a.p[2] + a.rz * 1.16); } }); if (R() < .35) apron(k, J, '#7a5a3a', .2); }
+  const h = J.hand[0];
+  if (arm === 'spear') spear(k, h, 4.3); if (arm === 'club') club(k, h, 1.5); if (arm === 'sword') blade(k, h, 1.5, .2); if (arm === 'dagger') { blade(k, h, .9, .1, 1.1); if (R() < .5) blade(k, J.hand[1], .8, .1, 1.3); }
+  if (arm === 'axe') { set(k, 1, () => k.cyl(WOOD, .045, .045, 2.6, h[0], h[1] - .8, h[2] + .08, 7)); set(k, 2, () => both((x) => { k.push(h[0], h[1] + 1.6, h[2] + .08, 0, .8); k.loft(IRON, [[x * .06, 0, 0, .04, .18], [x * .34, 0, 0, .03, .34], [x * .56, 0, 0, .004, .5]], 8); k.pop(); })); set(k, 1, () => { k.limb('#8a5a2a', [-.55, J.hipY * .7, J.chest[2] - .55], [.45, J.chest[1] + .75, J.chest[2] - .62], .035, .035, 5); k.limb('#d8d0c0', [-.55, J.hipY * .7, J.chest[2] - .55], [.45, J.chest[1] + .75, J.chest[2] - .62], .006, .006, 4); }); }
+  const style = female ? c.pick(['braids', 'bun', 'long', 'curls', 'tail']) : c.pick(['curls', 'curls', 'curls', 'mop', 'shaggy']), hat = fighter ? (R() < .45 ? 'helm' : null) : thief ? (R() < .65 ? 'hood' : null) : second ? 'brim' : chief || auto ? null : female ? (R() < .3 ? 'scarf' : null) : R() < .2 ? 'cap' : R() < .12 ? 'brim' : null;
+  headAt(k, J, 1.32, () => {
+    c.head('bald', skin, hair); hairdo(k, hat === 'hood' ? 'mop' : style, hair, c.seed);
+    set(k, 4, () => { if (!k.lo) { k.ball(mix(skin, '#c85a4a', .3), .07, .062, .07, 0, .35, .38); both((x) => k.ball(mix(skin, '#c85a4a', .22), .085, .07, .05, x * .17, .34, .24)); } });
+    if (!female) beard(k, chief ? 'sideburns' : R() < .4 ? c.pick(['sideburns', 'sideburns', 'chin']) : null, hair);
+    if (chief) beard(k, 'chin', hair);
+    if (hat) headwear[hat](k, hat === 'helm' ? '#8a8e94' : hat === 'hood' ? '#2a2826' : hat === 'brim' ? mix(coat, '#000', .3) : coat, c.seed);
+  });
   k.mono = null;
 }
 function dwarf(k, c) {
@@ -478,13 +593,143 @@ function zombie(k, c) {
   if (!k.lo) { const side = c.seed % 2 ? 1 : -1; set(k, 4, () => { const a = around(J, .62); k.ball('#3a120e', a.rx * .42, .34, .12, side * a.rx * .5, a.p[1], a.p[2] + a.rz * .86, 2); }); set(k, 0, () => { for (let i = 0; i < 4; i++) { const a = around(J, .5 + i * .075); k.limb('#c8bc98', [side * a.rx * .12, a.p[1], a.p[2] + a.rz * 1.1], [side * a.rx * .84, a.p[1] + .06, a.p[2] + a.rz * .74], .03, .022, 5); } }); set(k, 3, () => { for (let i = 0; i < 12; i++) { const q = i * 2.4 + c.seed, a = around(J, i < 7 ? .06 : .86), p = [Math.sin(q) * a.rx * 1.16, a.p[1], a.p[2] + Math.cos(q) * a.rz * 1.2], l = .5 + (i % 4) * .22; sheet(k, mix(cloth, '#000', (i % 3) * .14), add(p, [-.11, 0, 0]), add(p, [.11, 0, 0]), add(p, [(i % 2 ? .08 : -.08), -l, .05])); } }); }
   headAt(k, J, .95, () => { skull(k, skin, { w: .95, jaw: .95, noNose: true }); both((x) => { k.ball('#1a1410', .075, .06, .05, x * .12, .46, .28); set(k, 7, () => k.ball('#c8c8a0', .035, .035, .03, x * .12, .46, .31)); }); k.box('#1a0a06', .2, .09, .05, 0, .16, .29, 0, 0, .15); set(k, 8, () => { for (let i = 0; i < 9; i++) k.limb('#2a2620', [(i - 4) * .06, .86 - Math.abs(i - 4) * .025, -.08], [(i - 4) * .1, .3 + (i % 3) * .15, -.4 + (i % 2) * .1], .03, .006); }); }, 4, .18);
 }
+/* ---- people with a side of their own ---- */
+const FAIR = ['#d8ac88', '#c99a72', '#e0b896'], FAIRHAIR = ['#c89a58', '#a0602a', '#b84a1a', '#8a6a3a'];
+const isFemale = (c, share = .35) => /female|woman/.test(c.n) || !/\bmale\b/.test(c.n) && c.R() < share;
+const isChild = (c) => /child|boys\b/.test(c.n);
+// the usual human figure: returns the body for dressing
+function folk(k, c, o) {
+  const female = o.female, child = isChild(c), H = o.H ?? (child ? 3.6 : female ? 5.25 + c.R() * .3 : 5.45 + c.R() * .35);
+  return body(k, { H, B: (o.B ?? (female ? .88 : 1)), sh: female ? .62 : .7, waist: female ? .84 : 1, ...o });
+}
+function face2(k, c, J, o) { headAt(k, J, o.s ?? (isChild(c) ? 1.15 : .93), () => { c.head('bald', o.skin, o.hair); hairdo(k, o.style, o.hair, c.seed); beard(k, o.beard, o.hair); o.hat && headwear[o.hat](k, o.hatC, c.seed); o.extra && o.extra(); }); }
+// the Eighth Collegium: deep blue and silver. War mages robed with a crystal-headed staff, the converts in mail and tabard
+function priscian(k, c) {
+  const female = isFemale(c, .4), mage = /war mage|wizard/.test(c.n), skin = c.col(c.pick([...SKIN, ...FAIR])), hair = c.pick([...HAIR, ...FAIRHAIR]), blue = c.pick(['#1e3470', '#24407e', '#1a2a5a']), silver = '#c8ccd8';
+  const J = folk(k, c, { female, skin, torsoC: mage ? blue : '#70747c', torsoT: mage ? 3 : 2, legC: '#22263a', sleeve: mage ? blue : '#70747c', sleeveT: mage ? 3 : 2, long: true, boot: '#2a2026', hands: [[.19, .49, .14], mage ? null : [-.2, .53, .17]], grips: [true, !mage] });
+  if (mage) { robe(k, J, blue, silver); plate(k, J, '#4a2a6a', 3, 1.2); belt(k, J, .3, silver, 1.26, .1); cloak(k, J, '#101830', .4); staff(k, J.hand[0], J.H + .7, (x, y, z) => { set(k, 2, () => k.ring(silver, .17, .03, x, y + .12, z, 0, 0, 12)); set(k, 6, () => k.ball('#8ab8ff', .09, .15, .09, x, y + .12, z)); }); }
+  else { scales(k, J, '#8a8e94', .2, .95, 6, 16); tunic(k, J, blue, J.hipY * .55, 3, 1.14); belt(k, J, .14, '#1a1418', 1.26, .14); blade(k, J.hand[0], 2.3); shield(k, J.hand[1], 1, blue, silver); }
+  if (!k.lo) { const a = around(J, .72), z = a.p[2] + a.rz * (mage ? 1.3 : 1.22); set(k, 2, () => { for (let i = 0; i < 8; i++) k.box(silver, .025, .34, .025, 0, a.p[1] - .17, z, 0, 0, i * PI / 8); }); const w = around(J, .12); set(k, 1, () => k.box('#4a2a1a', .34, .4, .18, w.rx * 1.3, w.p[1] - .46, w.p[2] + .1, 0, .9)); }
+  face2(k, c, J, { skin, hair, style: female ? c.pick(['bun', 'tail', 'long']) : c.pick(['curls', 'shaggy', 'tail', 'tonsure']), beard: !female && c.R() < .3 ? c.pick(['chin', 'full']) : null, hat: mage && c.R() < .35 ? 'hood' : !mage && c.R() < .5 ? 'helm' : null, hatC: mage ? blue : '#9aa0aa' });
+}
+// a knight's junior: dark quilted coat, a tabard with the rising sun, a pack
+function varlet(k, c) {
+  const female = isFemale(c, .5), skin = c.col(c.pick([...SKIN, ...FAIR])), hair = c.pick(HAIR);
+  const J = folk(k, c, { female, H: female ? 5 : 5.3, B: .9, skin, torsoC: '#2a2830', legC: '#24222a', sleeve: '#2a2830', long: true, boot: '#1c1a1e', hands: [[.19, .48, .14], null], grips: [true, false] });
+  tunic(k, J, '#1c1a22', J.hipY * .62, 3, 1.14); belt(k, J, .14, '#4a3420', 1.24, .14); sunBadge(k, J, '#d8ac3e', .7, .16); harness(k, J, '#4a3420', 1);
+  set(k, 1, () => k.box('#6a5232', .9 * J.u, 1 * J.u, .45 * J.u, 0, J.chest[1] - 1.1 * J.u, J.chest[2] - .75 * J.u));
+  blade(k, J.hand[0], 2);
+  face2(k, c, J, { skin, hair, style: female ? c.pick(['tail', 'bun']) : c.pick(['shaggy', 'curls', 'mop']) });
+}
+// the oathbound: ancient, long white hair, mail under a faded and tattered yellow surcoat
+function oathbound(k, c) {
+  const skin = c.col(c.pick(['#c8a890', '#b89880', '#d0b4a0'])), hair = '#e4e2da', yellow = '#c0a84a', lord = /publius|commander/.test(c.n);
+  const J = folk(k, c, { female: false, H: 5.6, B: .94, skin, torsoC: '#6a6e74', torsoT: 2, legC: '#5a5e64', legT: 2, sleeve: '#6a6e74', sleeveT: 2, long: true, lean: .14, boot: '#3a2a1c', hands: [[.19, .47, .14], [-.2, .53, .17]], grips: [true, true] });
+  scales(k, J, '#8a8e94', .2, .95, 7, 16); tunic(k, J, yellow, J.hipY * .55, 3, 1.14); belt(k, J, .14, '#3a2414', 1.24, .14);
+  if (!k.lo) { const a = around(J, .68), z = a.p[2] + a.rz * 1.22, ink = '#4a1a1a', y = a.p[1] - .16; set(k, 3, () => { for (const [x0, y0, x1, y1] of [[-.24, 0, -.24, .32], [-.24, .32, -.15, .14], [-.15, .14, -.06, .32], [-.06, .32, -.06, 0], [.1, 0, .1, .32], [.03, 0, .17, 0], [.03, .32, .17, .32]]) k.limb(ink, [x0, y + y0, z], [x1, y + y1, z], .025, .025, 4); for (let i = 0; i < 9; i++) { const b = around(J, .02), q = i * .7; sheet(k, mix(yellow, '#3a2a10', .3), [Math.sin(q) * b.rx * 1.2, J.hipY * .57, Math.cos(q) * b.rz * 1.3], [Math.sin(q + .25) * b.rx * 1.2, J.hipY * .57, Math.cos(q + .25) * b.rz * 1.3], [Math.sin(q + .12) * b.rx * 1.3, J.hipY * (.36 + (i % 3) * .05), Math.cos(q + .12) * b.rz * 1.4]); } }); }
+  if (lord) cloak(k, J, '#8a7430', .5); blade(k, J.hand[0], 3, 0, .5); shield(k, J.hand[1], 1.05, '#8a7a3a', '#6a6050');
+  face2(k, c, J, { skin, hair, style: 'long', beard: c.pick(['full', 'long', 'chin']), extra: () => { if (!k.lo) set(k, 4, () => both((x) => { for (let i = 0; i < 3; i++) k.limb(mix(skin, '#000', .28), [x * .06, .62 + i * .055, .325], [x * .2, .63 + i * .05, .3], .008, .006, 4); k.limb(mix(skin, '#000', .25), [x * .09, .36, .36], [x * .17, .2, .31], .009, .006, 4); })); } });
+}
+// wild folk of the cliff foot: matted hair, heavy brows, hides
+function caveman(k, c) {
+  const female = isFemale(c), child = isChild(c), lead = c.lead || /sub-chief/.test(c.n), skin = c.col(c.pick(['#a8724a', '#97653f', '#b98a62'])), hair = c.pick(['#181210', '#3a2416', '#5a3a1e']), hide = c.pick(['#7a5a34', '#5a3e26', '#8a7050', '#4a3a2a']);
+  const J = folk(k, c, { female, H: child ? 3.4 : female ? 5 : 5.6, B: female ? 1 : 1.22, skin, muscle: !female, lean: .26, squat: .16, arms: 1.12, jut: .14, stance: .46, feet: 'bare', hands: [child ? null : [.21, .45, .15], null], grips: [!child, false] });
+  skirt(k, J, hide, J.hipY * .46, 1.6, .2, 8, .14); if (female) plate(k, J, hide, 8, 1.1); else set(k, 8, () => { const a = around(J, .96), b = around(J, .15); k.limb(hide, [-J.sh * .7, a.p[1] + .1, a.p[2] + a.rz * .5], [b.rx * .7, b.p[1], b.p[2] + b.rz * .9], .16, .2); k.limb(hide, [-J.sh * .7, a.p[1] + .1, a.p[2] + a.rz * .3], [b.rx * .5, b.p[1], b.p[2] - b.rz], .16, .2); });
+  belt(k, J, .1, '#3a2a1a', 1.2, .1);
+  if (lead) { cloak(k, J, '#4a3420', .9); set(k, 0, () => { for (let i = 0; i < 9; i++) { const a = around(J, .94), q = -1 + i * .25; k.cyl('#e0d6b8', .035, .004, .24, Math.sin(q) * a.rx * 1.05, a.p[1] - .2 - Math.cos(q) * .14, a.p[2] + Math.cos(q) * a.rz * 1.2, 4, PI); } }); }
+  if (!child) { c.R() < .5 ? club(k, J.hand[0], 2.3) : (spear(k, J.hand[0], 5.6, '#6a6660')); }
+  face2(k, c, J, { skin, hair, style: c.pick(['shaggy', 'long', 'shaggy']), beard: !female && !child ? c.pick(['full', 'long', 'full']) : null, extra: () => set(k, 4, () => k.box(mix(skin, '#000', .12), .5, .1, .14, 0, .54, .25)) });
+}
+// the Guild of Service: mustard and brown livery, keys at the belt; officers carry a mace and wear a chain
+function guildsman(k, c) {
+  const boss = /master|sergeant|overseer/.test(c.n), female = isFemale(c, .2), skin = c.col(c.pick(SKIN)), hair = c.pick(HAIR), mustard = boss ? '#8a6a1a' : '#b08a2a', brown = '#4a2e1c';
+  const J = folk(k, c, { female, B: boss ? 1.14 : undefined, skin, torsoC: brown, legC: brown, sleeve: brown, long: true, boot: '#2e1e12', hands: [[.19, .48, .14], null], grips: [true, false] });
+  tunic(k, J, mustard, J.hipY * .6); belt(k, J, .14, '#2e1e12', 1.2, .18);
+  if (!k.lo) { const a = around(J, .1); set(k, 2, () => { k.ring('#b8b0a0', .11, .022, -a.rx * .9, a.p[1] - .16, a.p[2] + a.rz * 1.05, 0, 0, 10); for (let i = 0; i < 3; i++) k.box('#8a8a80', .04, .3, .03, -a.rx * .9 + (i - 1) * .08, a.p[1] - .54, a.p[2] + a.rz * 1.08, 0, 0, (i - 1) * .18); }); }
+  if (boss) { cloak(k, J, '#3a2416', .55); set(k, 2, () => { const a = around(J, .8); k.ring('#d8b040', a.rx * .7, .035, 0, a.p[1] + .16, a.p[2] + a.rz * .55, PI / 2 - .7, 0, 18); }); mace(k, J.hand[0]); }
+  else c.R() < .5 ? club(k, J.hand[0], 1.6) : staff(k, J.hand[0], J.H + .2, null);
+  face2(k, c, J, { skin, hair, style: female ? c.pick(['bun', 'tail']) : c.pick(['curls', 'shaggy', 'tonsure', 'bald']), beard: !female && c.R() < .35 ? c.pick(['chin', 'full', 'sideburns']) : null, hat: c.R() < .35 ? 'brim' : null, hatC: brown });
+}
+// people held as slaves: a sack tunic, bare feet, an iron collar, head bowed
+function slave(k, c) {
+  const female = isFemale(c, .45), skin = c.col(c.pick([...SKIN, ...FAIR])), hair = c.pick([...HAIR, ...FAIRHAIR]), sack = c.pick(['#8a7a5a', '#7a6a50', '#968870']);
+  const J = folk(k, c, { female, B: female ? .8 : .88, skin, lean: .28, squat: .1, feet: 'bare', hands: c.R() < .4 ? [[.04, .5, .2], [-.04, .5, .2]] : [null, null] });
+  plate(k, J, sack, 3, 1.1); skirt(k, J, sack, J.hipY * (female ? .36 : .5), 1.55, .2, 3, .1); belt(k, J, .14, '#5a4a30', 1.16, .07);
+  set(k, 2, () => k.ring('#5a5c60', .22 * J.u, .045 * J.u, 0, J.neck[1] + .02, J.neck[2], PI / 2 + .2, 0, 14));
+  face2(k, c, J, { skin, hair, style: female ? c.pick(['long', 'shaggy']) : c.pick(['shaggy', 'mop', 'bald']), beard: !female && c.R() < .35 ? 'full' : null });
+}
+// arena hands: bare arms, a leather apron and cross-straps, a whip and net or a fork
+function wrangler(k, c) {
+  const female = isFemale(c, .2), skin = c.col(c.pick([...SKIN, ...FAIR])), hair = c.pick(HAIR), tool = c.pick(['whip', 'fork', 'whip']);
+  const J = folk(k, c, { female, B: female ? 1 : 1.24, skin, muscle: !female, legC: '#3a2a20', torsoC: female ? '#5a4030' : undefined, boot: '#2e1e12', stance: .46, hands: [[.22, .46, .14], null], grips: [true, false] });
+  skirt(k, J, '#5a3a22', J.hipY * .6, 1.16, .2, 1); harness(k, J, '#3a2414', 1); belt(k, J, .14, '#2e1a10', 1.2, .22);
+  both((x) => { const i = x > 0 ? 0 : 1; set(k, 1, () => flesh(k, '#4a3020', lerp(J.elbow[i], J.hand[i], .35), lerp(J.elbow[i], J.hand[i], .86), [.17, .12])); });
+  set(k, 1, () => k.ball('#4a3020', .34, .22, .36, J.sh + .05, J.chest[1], J.chest[2]));
+  const h = J.hand[0];
+  if (tool === 'whip') set(k, 1, () => { k.limb('#2a1a10', add(h, [0, -.2, 0]), add(h, [0, .35, .2]), .06, .045); let p = add(h, [0, .35, .2]); for (let i = 1; i <= 12; i++) { const t = i / 12, q = [h[0] + Math.sin(t * 9) * .5 * t + t * .4, Math.max(.06, h[1] + .35 - t * (h[1] + .5)), h[2] + .2 + Math.sin(t * PI) * .7]; k.limb('#2a1a10', p, q, .04 * (1 - t * .7), .04 * (1 - t * .75), 5); p = q; } });
+  else { spear(k, h, 6.4); set(k, 2, () => both((x) => { k.limb(IRON, [h[0], h[1] + 2.9, h[2] + .04], [h[0] + x * .28, h[1] + 3.1, h[2] + .04], .04, .04); k.limb(IRON, [h[0] + x * .28, h[1] + 3.1, h[2] + .04], [h[0] + x * .28, h[1] + 3.65, h[2] + .04], .04, .006); })); }
+  face2(k, c, J, { skin, hair, style: female ? 'tail' : c.pick(['bald', 'bald', 'shaggy', 'tail']), beard: !female && c.R() < .6 ? c.pick(['full', 'chin', 'sideburns']) : null });
+}
+// Archontean officials and scholars: olive-skinned and dark, a white gown with a coloured stripe, scroll in hand
+function official(k, c) {
+  const female = isFemale(c, .3), skin = c.col(c.pick(SKIN)), hair = c.pick([...HAIR, '#8a8a8a']), stripe = c.pick(['#7a1a3a', '#6a2a7a', '#1a3a6a']), white = '#e4dcc8';
+  const J = folk(k, c, { female, skin, torsoC: white, legC: white, sleeve: white, long: true, boot: '#6a4a2a', hands: [[.08, .58, .18], null], grips: [true, false] });
+  robe(k, J, white, stripe); set(k, 3, () => { const a = around(J, .98), m = around(J, .5), b = around(J, .08); k.limb(mix(white, '#000', .08), [J.sh * .85, a.p[1] + .1, a.p[2]], [0, m.p[1], m.p[2] + m.rz * 1.2], .2, .17); k.limb(mix(white, '#000', .08), [0, m.p[1], m.p[2] + m.rz * 1.2], [-b.rx * 1.05, b.p[1], b.p[2] + b.rz * .8], .17, .15); k.limb(stripe, [J.sh * .85, a.p[1] + .16, a.p[2] + .1], [-b.rx * .9, b.p[1] + .12, b.p[2] + b.rz * 1.3], .05, .05); });
+  const h = J.hand[0]; set(k, 3, () => k.limb('#e8ddba', add(h, [-.3, -.1, .1]), add(h, [.2, .12, .1]), .08, .08)); set(k, 1, () => { k.ball(WOOD, .1, .1, .1, h[0] - .32, h[1] - .11, h[2] + .1); k.ball(WOOD, .1, .1, .1, h[0] + .22, h[1] + .13, h[2] + .1); });
+  face2(k, c, J, { skin, hair, style: female ? c.pick(['bun', 'bun', 'braids']) : c.pick(['tonsure', 'curls', 'bald']), beard: !female && c.R() < .3 ? 'chin' : null });
+}
+// merchants: a long rich coat, a soft hat, purse and satchel
+function merchant(k, c) {
+  const female = isFemale(c, .3), fair = /wiskin|thorcin/.test(c.n), skin = c.col(c.pick(fair ? FAIR : SKIN)), hair = c.pick(fair ? FAIRHAIR : HAIR), coat = c.pick(['#6a1f4a', '#1f5a4a', '#8a3a1a', '#2a3a7a']), under = c.pick(['#c8a860', '#d8ccb0']);
+  const J = folk(k, c, { female, B: female ? .98 : 1.18, skin, torsoC: under, legC: '#3a2a20', sleeve: coat, long: true, boot: '#4a2e1a', hands: [[.14, .52, .2], null], grips: [true, false] });
+  robe(k, J, coat, '#d8b040', J.hipY * .28); belt(k, J, .2, '#4a2e1a', 1.3, .16);
+  set(k, 8, () => k.ring(c.pick(['#d8ccb0', '#5a3a24']), .27 * J.u, .085 * J.u, 0, J.neck[1] - .04, J.neck[2] - .02, PI / 2 + .15, 0, 14));
+  const a = around(J, .1); set(k, 1, () => { k.ball('#6a4a2a', .19, .22, .14, a.rx * 1.12, a.p[1] - .25, a.p[2] + a.rz * .9); k.box('#5a3a20', .4, .46, .2, -a.rx * 1.2, a.p[1] - .5, a.p[2] + .2, 0, -.8); });
+  const h = J.hand[0]; set(k, 1, () => k.ball('#8a6a3a', .2, .24, .2, ...h)); set(k, 2, () => k.ball('#d8b040', .07, .03, .07, h[0], h[1] + .24, h[2]));
+  face2(k, c, J, { skin, hair, style: female ? c.pick(['bun', 'long', 'braids']) : c.pick(['curls', 'tonsure', 'bald']), beard: !female && c.R() < .6 ? c.pick(['full', 'chin', 'sideburns']) : null, hat: female ? (c.R() < .5 ? 'scarf' : null) : c.pick(['brim', 'cap', null]), hatC: mix(coat, '#000', .15) });
+}
+// Wiskinga: tall, fair, red or blond, braided, in fur and mail with axe and round shield
+function wiskin(k, c) {
+  const female = isFemale(c), child = isChild(c), skin = c.col(c.pick(FAIR)), hair = c.pick(['#c89a58', '#d8b468', '#b84a1a', '#a0602a']), tun = c.pick(['#2a4a6a', '#6a2a22', '#3a5a3a', '#7a6a4a']);
+  const J = folk(k, c, { female, H: child ? 3.8 : female ? 5.65 : 6.2, B: female ? .96 : 1.14, skin, torsoC: tun, legC: '#4a3a2c', sleeve: tun, long: c.R() < .5, boot: '#4a3020', hands: [child ? null : [.21, .46, .14], child ? null : [-.2, .53, .17]], grips: [!child, !child] });
+  tunic(k, J, tun, J.hipY * (female ? .4 : .62)); belt(k, J, .14, '#3a2414', 1.2, .16); if (!child && c.R() < .55) { plate(k, J, '#6a6e74', 2, 1.14); scales(k, J, '#8a8e94', .25, .92, 5, 16); }
+  set(k, 8, () => { k.ring('#8a7a68', .34 * J.u, .13 * J.u, 0, J.chest[1] + .08, J.chest[2] - .08, PI / 2 - .2, 0, 16); }); if (!child) { cloak(k, J, c.pick(['#5a4a3a', '#3a2e24', '#6a6660']), .6); shield(k, J.hand[1], 1.3, c.pick(['#7a2a1a', '#2a4a6a', '#8a7a3a'])); const h = J.hand[0]; set(k, 1, () => k.cyl(WOOD, .055, .05, 3.2, h[0], h[1] - 1.1, h[2] + .06, 8)); set(k, 2, () => { k.push(h[0], h[1] + 1.95, h[2] + .06); k.loft(IRON, [[0, 0, -.1, .08, .12], [0, 0, .1, .07, .13], [0, -.03, .38, .04, .28], [0, -.08, .6, .01, .46]], 10, { axis: 'z' }); k.pop(); }); }
+  face2(k, c, J, { skin, hair, style: female ? 'braids' : c.pick(['long', 'long', 'braids', 'tail']), beard: !female && !child ? c.pick(['braided', 'full', 'braided']) : null, hat: !child && c.R() < .35 ? 'helm' : null, hatC: '#8a8e94' });
+}
+// Thorcinga: fair country folk, checked and earth colours, cross-gartered legs, moustaches and plaits
+function thorcin(k, c) {
+  const female = isFemale(c), child = isChild(c), skin = c.col(c.pick(FAIR)), hair = c.pick(FAIRHAIR), tun = c.pick(['#5a6a2a', '#8a5a1a', '#5a3a2a', '#3a5a5a']), check = mix(tun, '#f0e0b0', .4);
+  const J = folk(k, c, { female, skin, torsoC: tun, legC: female ? tun : '#8a7a5a', sleeve: tun, long: true, boot: '#5a3a20', hands: [child || female ? null : [.19, .48, .14], null], grips: [!child && !female, false] });
+  tunic(k, J, tun, J.hipY * (female ? .24 : .62)); belt(k, J, .14, '#4a2e1a', 1.18, .13);
+  if (!k.lo) set(k, 3, () => { const a = around(J, .06), low = J.hipY * (female ? .3 : .66); for (let i = 0; i < 16; i++) { const q = i / 16 * TAU; k.limb(check, [Math.sin(q) * a.rx * 1.14, a.p[1], a.p[2] + Math.cos(q) * a.rz * 1.18], [Math.sin(q) * a.rx * 1.46, low, Math.cos(q) * a.rz * 1.52], .018, .018, 4); } for (const t of [.35, .7]) { const s = 1.14 + t * .3; k.loft(check, [[0, a.p[1] + (low - a.p[1]) * t - .018, a.p[2] * .7, a.rx * (s + .012), a.rz * (s + .05)], [0, a.p[1] + (low - a.p[1]) * t + .018, a.p[2] * .7, a.rx * (s + .012), a.rz * (s + .05)]], 18, { open: 1 }); }
+    if (!female) both((x) => { const i = x > 0 ? 0 : 1; for (let j = 0; j < 4; j++) { const p = lerp(J.knee[i], J.ankle[i], .12 + j * .2); k.ring('#4a3020', .16 * J.u - j * .012, .018, ...p, PI / 2 + (j % 2 ? .35 : -.35), 0, 10); } }); });
+  if (female) apron(k, J, '#d8ccb0'); if (!child && !female) { spear(k, J.hand[0], J.H + 1.2); set(k, 1, () => k.box('#4a2e1a', .11, 1.1, .08, -around(J, .1).rx * 1.2, around(J, .1).p[1] - 1.05, .12, -.3)); }
+  face2(k, c, J, { skin, hair, style: female ? c.pick(['braids', 'bun', 'long']) : c.pick(['shaggy', 'curls', 'mop']), beard: !female && !child ? c.pick(['sideburns', 'full', 'sideburns']) : null, hat: female && c.R() < .45 ? 'scarf' : null, hatC: '#d8ccb0', extra: () => { if (!female && !child) set(k, 8, () => both((x) => k.limb(hair, [x * .02, .3, .37], [x * .2, .08, .33], .045, .008, 5))); } });
+}
+// the deep dwarves: small, gaunt, grey-blue, with huge pale eyes and wild white hair
+function derro(k, c) {
+  const skin = c.col(c.pick(['#8a96a4', '#7a8490', '#9a9cae'])), hair = c.pick(['#e8e4d8', '#c8c0a0']), lead = /leader|lieutenant/.test(c.n);
+  const J = body(k, { H: 4, B: 1.02, skin, legs: .84, arms: 1.15, lean: .2, squat: .14, torsoC: '#3a2e34', legC: '#2e2a30', sleeve: '#3a2e34', long: false, boot: '#24201e', hands: [[.23, .47, .15], null], grips: [true, false] });
+  plate(k, J, '#4a3a30', 1, 1.1); studs(k, J, '#8a8478'); skirt(k, J, '#2e2428', J.hipY * .66, 1.18, .1, 3, .16); belt(k, J, .14, '#1a1414', 1.18, .14); if (lead) cloak(k, J, '#4a1a3a', .4);
+  c.R() < .5 ? spear(k, J.hand[0], 5.2, '#8a7a90') : blade(k, J.hand[0], 1.5, 1.4);
+  headAt(k, J, 1.3, () => { skull(k, skin, { w: 1, jaw: .8, nose: .05 }); both((x) => { set(k, 7, () => k.ball('#e8f0ff', .09, .09, .06, x * .13, .47, .28)); if (!k.lo) k.ball('#6a7890', .028, .028, .02, x * .13, .47, .34); }); ears(k, skin, .44, .22, .14); k.box('#20141c', .2, .03, .05, 0, .2, .3); set(k, 8, () => { for (let i = 0; i < (k.lo ? 7 : 18); i++) { const a = i * 2.4, h = .7 + (i % 3) * .09; if (Math.cos(a) > .55) continue; k.limb(hair, [Math.sin(a) * .24, h, Math.cos(a) * .25 - .06], [Math.sin(a) * .55, h + .16 - (i % 4) * .14, Math.cos(a) * .52 - .1], .06, .006, 5); } }); beard(k, lead ? 'long' : 'chin', hair); });
+}
+// stone dwarves made to dig: carved all through, the faces too alike, the eyes empty, a pick in hand
+function miner(k, c) {
+  const stone = c.col('#8a857c'); k.mono = stone; k.monoT = 0;
+  const J = body(k, { H: 4.3, B: 1.5, legs: .82, arms: 1.08, skin: stone, torsoC: stone, legC: stone, sleeve: stone, long: true, stance: .46, hands: [[.24, .46, .15], null], grips: [true, false] });
+  plate(k, J, stone, 0, 1.1); skirt(k, J, stone, J.hipY * .6, 1.2, .1, 0); belt(k, J, .14, stone, 1.2, .2);
+  const h = J.hand[0]; set(k, 0, () => { k.cyl(stone, .07, .065, 3, h[0], .5, h[2] + .05, 8); both((x) => k.limb(stone, [h[0], 3.3, h[2] + .05], [h[0], 3.05 - (x > 0 ? 0 : .15), h[2] + .05 + x * .9], .12, x > 0 ? .012 : .08)); });
+  headAt(k, J, 1.22, () => { c.head('bald', stone, stone); hairdo(k, 'shaggy', stone); beard(k, 'full', stone); both((x) => k.ball('#14100c', .06, .045, .03, x * .118, .5, .34)); headwear.cap(k, stone, 0); });
+  k.mono = null;
+}
 // man-sized, scaled green and dripping, webbed hands and feet, a horned and gilled fish's head
 function fishman(k, c) {
-  const skin = c.col(c.pick(['#3f7a5a', '#4a8468', '#356a52'])), J = body(k, { H: 5.9, B: 1.06, skin, skinT: 7, muscle: true, lean: .14, squat: .18, stance: .46, feet: 'web', neckR: 1.7, claw: '#1c2a20', handS: 1.4, hands: [[.21, .45, .14], null], grips: [true, false] });
-  set(k, 7, () => k.loft('#b8d0a0', J.rings.slice(1, 7).map((r) => [0, r[1], r[2] + r[4] * .3, r[3] * .72, r[4] * .8]), 14));
+  const skin = c.col(c.pick(['#3f7a5a', '#4a8468', '#356a52'])), J = body(k, { H: 5.9, B: 1.06, skin, skinT: 9, muscle: true, lean: .14, squat: .18, stance: .46, feet: 'web', neckR: 1.7, claw: '#1c2a20', handS: 1.4, hands: [[.21, .45, .14], null], grips: [true, false] });
+  set(k, 9, () => k.loft('#b8d0a0', J.rings.slice(1, 7).map((r) => [0, r[1], r[2] + r[4] * .3, r[3] * .72, r[4] * .8]), 14));
   spots(k, J, mix(skin, '#000', .3), 40, .07, c.seed + 1); limbSpots(k, J, '#38d890', 3, .03); skirt(k, J, '#3a4a30', J.hipY * .68, 1.15, .06, 5, .2);
   c.R() < .5 ? spear(k, J.hand[0], 6.8, '#d8ccb0') : club(k, J.hand[0], 2.4, '#c8bc9c');
-  headAt(k, J, 1.05, () => { c.head('fish', skin); set(k, 0, () => both((x) => k.limb('#d8ccaa', [x * .24, .62, .12], [x * .46, 1, -.02], .07, .006))); }, 7);
+  headAt(k, J, 1.05, () => { c.head('fish', skin); set(k, 0, () => both((x) => k.limb('#d8ccaa', [x * .24, .62, .12], [x * .46, 1, -.02], .07, .006))); }, 9);
 }
 /* Enchanted statues and golems: carved figures, stone or metal all through, with a light in the eyes */
 function statueFigure(k, c, o) {
@@ -566,4 +811,4 @@ function stoneguard(k, c) {
   const small = /huldug/.test(c.n), J = statueFigure(k, c, { H: small ? 6 : 9, B: 1.4, col: '#8f887a', eyes: '#ff9030', hands: [[.2, .42, .12], null], grips: [true, false], dress: (J, s) => legionDress(k, s, true)(J), head: () => c.head('soldier', '#8f887a') });
   k.mono = c.col('#8f887a'); club(k, J.hand[0], small ? 2.6 : 3.8); k.mono = null;
 }
-export const KINDS = { troll: varumani, goatman: beastman, frogman: heqeti, human: person, halfling, dwarf, zombie, fishman, golem, skeleton, c_guard, c_boar: (k, c) => animalStatue(k, c, 'boar'), c_ibis: (k, c) => animalStatue(k, c, 'ibis'), stoneguard, mephit, spriggan, varumani, bestial, ogre, heqeti, hopper, hopdead, frog, goblin, beastman, minotaur, lizardman, varuda: (k, c) => lizardman(k, c, true), setguard, setpriest, cultist, ibisguard, forester, rudishva, kaliyani, ghoul, mummy, wight, shadow, wraith, giantbones, xorn, achaierai, quickling, baindara, monk, disciplined: (k, c) => monk(k, c, true), knight };
+export const KINDS = { troll: varumani, goatman: beastman, frogman: heqeti, human: person, halfling, dwarf, priscian, varlet, oathbound, caveman, guildsman, slave, wrangler, official, merchant, wiskin, thorcin, derro, miner, zombie, fishman, golem, skeleton, c_guard, c_boar: (k, c) => animalStatue(k, c, 'boar'), c_ibis: (k, c) => animalStatue(k, c, 'ibis'), stoneguard, mephit, spriggan, varumani, bestial, ogre, heqeti, hopper, hopdead, frog, goblin, beastman, minotaur, lizardman, varuda: (k, c) => lizardman(k, c, true), setguard, setpriest, cultist, ibisguard, forester, rudishva, kaliyani, ghoul, mummy, wight, shadow, wraith, giantbones, xorn, achaierai, quickling, baindara, monk, disciplined: (k, c) => monk(k, c, true), knight };

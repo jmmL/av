@@ -38,7 +38,7 @@ function muzzle(k, c, o) {
     k.loft(c, [[0, .02, -.42, .24 * W, .26], [0, .08, -.16, .36 * W, .34], [0, .08, .1, .33 * W, .29], [0, .02, .26, .2 * W, .19], [0, -.01, .28 + .34 * L, .15 * W, .14], [0, -.03, .28 + .62 * L, .1 * W, .095], [0, -.03, .3 + .66 * L, .04, .04]], 14, { axis: 'z' });
     k.loft(mix(c, '#000', .18), [[0, -.2, -.05, .2 * W, .1], [0, -.19 - gape * .4, .3, .13 * W, .065], [0, -.17 - gape, .26 + .55 * L, .075 * W, .045], [0, -.16 - gape, .28 + .6 * L, .02, .02]], 10, { axis: 'z' });
   });
-  set(k, 7, () => k.ball(nose, .085 * W, .065, .065, 0, .015, .3 + .66 * L));
+  set(k, 9, () => k.ball(nose, .085 * W, .065, .065, 0, .015, .3 + .66 * L));
   if (!k.lo) { k.loft('#4a1210', [[0, -.13, .05, .14 * W, .06], [0, -.14 - gape * .5, .25 + .3 * L, .085 * W, .04], [0, -.14 - gape * .8, .25 + .52 * L, .03, .015]], 8, { axis: 'z' }); k.limb('#a8463e', [0, -.17 - gape * .55, .2], [.03, -.17 - gape, .26 + .52 * L], .05, .03); }
   both((x) => { teeth(k, [x * .13 * W, -.09, .3], [x * .065 * W, -.1, .26 + .6 * L], 5, -.085, .024); teeth(k, [x * .1 * W, -.17 - gape * .4, .34], [x * .05 * W, -.14 - gape, .24 + .55 * L], 4, .07, .02);
     eye(k, x * .2 * W, .18, .24, .055, iris); if (!k.lo) set(k, 8, () => k.limb(mix(c, '#000', .28), [x * .07, .27, .32], [x * .3 * W, .28, .12], .055, .03)); });
@@ -184,7 +184,7 @@ function spider(k, c) {
 }
 function wasp(k, c) {
   const winged = /bee|wasp|fly/.test(c.n), base = c.col(winged ? '#d89c14' : '#5a4426'), black = '#17110c', leg = mix(base, '#000', .35), H = 1.5;
-  set(k, 7, () => {
+  set(k, 10, () => {
     // banded abdomen curling down to the sting
     const A = [[0, H - .12, -.42, .09, .09], [0, H - .08, -.66, .34, .32], [0, H - .1, -.98, .52, .48], [0, H - .18, -1.34, .56, .52], [0, H - .3, -1.7, .5, .46], [0, H - .46, -2.04, .38, .35], [0, H - .66, -2.34, .24, .22], [0, H - .86, -2.54, .07, .07]];
     for (let i = 0; i < A.length - 1; i++) { const m = lerp(A[i], A[i + 1], .55), rx = A[i][3] + (A[i + 1][3] - A[i][3]) * .55, ry = A[i][4] + (A[i + 1][4] - A[i][4]) * .55; k.loft(base, [A[i], [...m, rx * 1.04, ry * 1.04]], 16, { axis: 'z', open: 1 }); k.loft(black, [[...m, rx * 1.04, ry * 1.04], A[i + 1]], 16, { axis: 'z', open: i < A.length - 2 ? 1 : 0 }); }
@@ -196,11 +196,11 @@ function wasp(k, c) {
   set(k, 0, () => spike(k, '#2a0c04', [0, H - .86, -2.54], [0, -.3, -.22], .065));
   set(k, 8, () => ruff(k, mix(base, '#3a2000', .45), H + .05, .38, .46, .34, 19, .96));
   both((x) => {
-    set(k, 7, () => k.ball(mix('#8a1c08', base, .15), .17, .28, .2, x * .3, H + .02, .98, 2, 0, x * .5, -x * .22));
+    set(k, 10, () => k.ball(mix('#8a1c08', base, .15), .17, .28, .2, x * .3, H + .02, .98, 2, 0, x * .5, -x * .22));
     k.limb(black, [x * .12, H + .18, 1.14], [x * .38, H + .66, 1.45], .035, .028, 5); k.limb(black, [x * .38, H + .66, 1.45], [x * .56, H + .5, 1.95], .028, .016, 5);
     set(k, 0, () => sweep(k, '#4a1c0a', [[x * .17, H - .24, 1.18], [x * .25, H - .4, 1.42], [x * .04, H - .46, 1.52]], [.08, .055, .008]));
     for (let i = 0; i < 3; i++) { const z = .48 - i * .3, a = [x * .28, H - .25, z], b = [x * (.95 + i * .08), H - .12 - i * .06, z + (1 - i) * .45], d = [x * (1.1 + i * .1), .55, z + (1 - i) * .72], e = [x * (1.35 + i * .1), .03, z + (1 - i) * .95]; sweep(k, leg, [a, b, d], [.11, .085, .055]); k.limb(black, d, e, .045, .016, 5); if (!k.lo) spike(k, black, e, [x * .08, -.02, .12], .022); }
-    if (winged) for (const [z, len, lift, back, w] of [[.3, 3.1, 1.25, -1.5, .5], [.02, 2.2, .7, -1.7, .36]]) set(k, 7, () => {
+    if (winged) for (const [z, len, lift, back, w] of [[.3, 3.1, 1.25, -1.5, .5], [.02, 2.2, .7, -1.7, .36]]) set(k, 10, () => {
       const root = [x * .22, H + .36, z], tip = [x * len * .72, H + .36 + lift, z + back], on = (t, s) => add(lerp(root, tip, t), [0, -Math.sin(PI * t) * .06, s]), F = [.0, .22, .5, .78, 1];
       for (let i = 0; i < 4; i++) { const a = F[i], b = F[i + 1], wa = Math.sin(PI * Math.min(.92, a)) * w, wb = Math.sin(PI * Math.min(.92, b)) * w; sheet(k, '#e0dcc8', on(a, wa * .55), on(b, wb * .55), on(b, -wb * .55)); sheet(k, '#e0dcc8', on(a, wa * .55), on(b, -wb * .55), on(a, -wa * .55)); k.limb('#3a2c1c', on(a, wa * .55), on(b, wb * .55), .02, .016, 5); }
       if (!k.lo) { k.limb('#4a3a28', root, tip, .016, .008, 5); for (const t of [.3, .55, .75]) k.limb('#4a3a28', on(t - .12, 0), on(t + .1, -w * .4), .01, .006, 5); }
@@ -212,20 +212,20 @@ function centipede(k, c) {
   const X = (i) => Math.sin(i * .58) * .5, Y = (i) => .46 + Math.max(0, 3 - i) ** 2 * .085, Z = (i) => 2.5 - i * .4;
   for (let i = 0; i < N; i++) {
     const x = X(i), y = Y(i), z = Z(i), w = .4 - Math.max(0, i - 9) * .035;
-    set(k, 7, () => {
+    set(k, 10, () => {
       k.loft(i % 2 ? col : dark, [[X(i + .55), Y(i + .55), Z(i + .55), w * .7, .16], [X(i + .2), Y(i + .2) + .03, Z(i + .2), w, .23], [X(i - .3), Y(i - .3) + .02, Z(i - .3), w * .92, .21], [X(i - .5), Y(i - .5), Z(i - .5), w * .6, .13]], 10, { axis: 'z' });
       if (!k.lo) k.ball(mix(col, '#e0b060', .3), w * .45, .05, .12, x, y + .24, z, 0);
     });
-    set(k, 7, () => both((s) => { const f = (1 - i / (N - 1)) * .2 - .1, ph = Math.sin(i * 1.3 + s) * .12, a = [x + s * w * .7, y - .08, z], b = [x + s * (w + .42), y + .2, z + f + ph], e = [x + s * (w + .72), .02, z + f * 2 + ph]; k.limb(legc, a, b, .07, .05, 6); k.limb(legc, b, e, .05, .012, 5); if (!k.lo) k.ball(dark, .058, .058, .058, ...b, 0); }));
+    set(k, 10, () => both((s) => { const f = (1 - i / (N - 1)) * .2 - .1, ph = Math.sin(i * 1.3 + s) * .12, a = [x + s * w * .7, y - .08, z], b = [x + s * (w + .42), y + .2, z + f + ph], e = [x + s * (w + .72), .02, z + f * 2 + ph]; k.limb(legc, a, b, .07, .05, 6); k.limb(legc, b, e, .05, .012, 5); if (!k.lo) k.ball(dark, .058, .058, .058, ...b, 0); }));
   }
   const hy = Y(-.6) + .02;
-  set(k, 7, () => { k.loft(dark, [[X(-.3), Y(-.3), Z(-.3), .24, .18], [X(-.8), hy, Z(-.8), .4, .25], [X(-1.35), hy - .03, Z(-1.35), .32, .19], [X(-1.55), hy - .06, Z(-1.55), .1, .07]], 14, { axis: 'z' }); });
+  set(k, 10, () => { k.loft(dark, [[X(-.3), Y(-.3), Z(-.3), .24, .18], [X(-.8), hy, Z(-.8), .4, .25], [X(-1.35), hy - .03, Z(-1.35), .32, .19], [X(-1.55), hy - .06, Z(-1.55), .1, .07]], 14, { axis: 'z' }); });
   const hx = X(-1), hz = Z(-1.2);
   both((s) => {
-    set(k, 7, () => { sweep(k, col, [[hx + s * .2, hy - .1, hz - .1], [hx + s * .55, hy - .2, hz + .25], [hx + s * .42, hy - .32, hz + .62]], [.13, .1, .065]); });
+    set(k, 10, () => { sweep(k, col, [[hx + s * .2, hy - .1, hz - .1], [hx + s * .55, hy - .2, hz + .25], [hx + s * .42, hy - .32, hz + .62]], [.13, .1, .065]); });
     set(k, 0, () => spike(k, '#140806', [hx + s * .42, hy - .32, hz + .62], [-s * .32, -.04, .14], .06));
-    set(k, 7, () => { k.ball('#0c0806', .075, .065, .075, hx + s * .24, hy + .14, hz + .08); sweep(k, legc, [[hx + s * .14, hy + .14, hz + .2], [hx + s * .55, hy + .55, hz + .8], [hx + s * 1.05, hy + .5, hz + 1.2]], [.045, .03, .008]); });
-    set(k, 7, () => sweep(k, legc, [[X(N - .5) + s * .1, Y(N), Z(N - .5)], [X(N) + s * .34, .5, Z(N) - .45], [X(N) + s * .5, .08, Z(N) - 1.05]], [.075, .05, .008]));
+    set(k, 10, () => { k.ball('#0c0806', .075, .065, .075, hx + s * .24, hy + .14, hz + .08); sweep(k, legc, [[hx + s * .14, hy + .14, hz + .2], [hx + s * .55, hy + .55, hz + .8], [hx + s * 1.05, hy + .5, hz + 1.2]], [.045, .03, .008]); });
+    set(k, 10, () => sweep(k, legc, [[X(N - .5) + s * .1, Y(N), Z(N - .5)], [X(N) + s * .34, .5, Z(N) - .45], [X(N) + s * .5, .08, Z(N) - 1.05]], [.075, .05, .008]));
   });
 }
 function snake(k, c) {
@@ -252,7 +252,7 @@ function snake(k, c) {
 /* Chasm cephalopods: a floating gelatinous cylinder, three eyes about a beak, four long stinging arms */
 function cephalopod(k, c) {
   const col = c.col('#6a9cc4'), sz = /large/.test(c.n) ? 1.45 : /small/.test(c.n) ? .7 : 1, pale = mix(col, '#e8f4ff', .6), deep = mix(col, '#2a3a6a', .4), y = 3.3;
-  k.push(0, 0, 0, 0, sz); set(k, 7, () => {
+  k.push(0, 0, 0, 0, sz); set(k, 9, () => {
     const body = [[0, y - .72, 0, .36, .36], [0, y - .35, 0, .66, .66], [0, y + .15, 0, .54, .54], [0, y + .7, 0, .68, .68], [0, y + 1.35, 0, .92, .92], [0, y + 1.95, 0, .74, .74], [0, y + 2.35, 0, .36, .36], [0, y + 2.48, 0, .04, .04]];
     k.loft(col, body, 24, { fold: .075, n: 8, twist: .12 });
     // pale ribs running up the bell, and the organs that show through

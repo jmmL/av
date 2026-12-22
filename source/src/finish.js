@@ -40,6 +40,7 @@ void finish(inout vec3 col) {
   else if (t == 5) { col *= .7 + .5 * f.r; gRough = .8; gBump = .03; }
   else if (t == 6) { gGlow = 1.; gBump = 0.; }
   else if (t == 7) { gRough = .1; gMetal = .1; gBump = 0.; col *= .85 + .3 * n.r; }
+  else if (t == 10) { col *= .8 + .34 * f.r + .12 * (f.g - .5) + .12 * (n.r - .5); gRough = .78; gBump = .022; }
   else if (t == 9) { gRough = .56; gBump = 0.; col *= .82 + .36 * n.r; }
   else { float g = texture2D(uNoise, uv * vec2(1.6, .5)).b; col *= .87 + .14 * g + .14 * (n.r - .5); gBump = .009; gRough = .95; }
   gUv = uv; gDx = dFdx(uv); gDy = dFdy(uv);

@@ -10,6 +10,7 @@ const VOICE = {
   golem: 'grind', stoneguard: 'grind', c_guard: 'grind', c_boar: 'grind', c_ibis: 'grind', spiderbot: 'whirr', dragonfly: 'whirr', plant: 'creak', forester: 'creak', selenite: 'hum', elemental: 'hum', eye: 'hum',
   human: 'say-man say-woman', halfling: 'say-small', goblin: 'say-small', spriggan: 'say-small', quickling: 'say-small', mephit: 'say-small', dwarf: 'say-gruff', setguard: 'say-gruff', knight: 'say-gruff',
   varumani: 'say-deep', rudishva: 'say-deep', minotaur: 'say-deep', heqeti: 'say-croaky', frogman: 'say-croaky', fishman: 'say-croaky bubble', beastman: 'say-bleat', lizardman: 'say-sibilant', varuda: 'say-sibilant', kaliyani: 'say-sibilant',
+  priscian: 'say-man say-woman', varlet: 'say-man say-woman', oathbound: 'say-gruff', caveman: 'say-gruff', guildsman: 'say-man', slave: 'say-man say-woman', wrangler: 'say-gruff', official: 'say-man say-woman', merchant: 'say-man say-woman', wiskin: 'say-man say-woman', thorcin: 'say-man say-woman', derro: 'say-small', miner: 'grind',
   setpriest: 'say-chant', cultist: 'say-chant', monk: 'say-chant', disciplined: 'say-man', ibisguard: 'say-chant',
 };
 const REACH = 48; // feet
