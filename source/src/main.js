@@ -14,11 +14,14 @@ import { Kit, hash } from './kit.js';
 import { finishes } from './finish.js';
 import { Lantern } from './lantern.js';
 import { ui, $, toast, renderText } from './ui.js';
+import { PLACES } from './places.js';
+import { Sound } from './audio.js';
 
 const FAR_TRIS = 600, PROP_TRIS = 700, SKY = new THREE.Color('#b4c8d4'), EYE = 5.1, RAD = .95, STEP = 3.1, coarse = matchMedia('(pointer: coarse)').matches;
 const store = (() => { try { return JSON.parse(localStorage.getItem('av-walk') || '{}'); } catch { return {}; } })();
 const save = () => { try { localStorage.setItem('av-walk', JSON.stringify(store)); } catch { /* private mode: progress lasts for this visit */ } };
-store.seen ||= {}; store.bright ??= 1; store.gm ??= false;
+store.seen ||= {}; store.bright ??= 1; store.gm ??= false; store.music ??= .5; store.sfx ??= .7;
+const sound = new Sound(store);
 const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse, powerPreference: 'high-performance' });
 initTextures(renderer); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.info.autoReset = false;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(72, 1, .25, 420), FOG = new THREE.Color('#0a0807'); scene.background = FOG.clone(); scene.fog = new THREE.FogExp2(FOG, .011); cam.rotation.order = 'YXZ';
@@ -31,7 +34,7 @@ const shade = new Shadows(scene); let Q = null;
 const quality = new Quality(store.quality, coarse, (q) => { Q = q; renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); renderer.setSize(innerWidth, innerHeight, false); U.uRelief.value = q.relief; setAniso(q.aniso); });
 const me = { x: 0, y: 0, z: 0, p: null, yaw: 0, pitch: 0, eye: 0 }, god = { x: 0, y: 0, z: 0, d: 260, az: .5, po: .85 };
 let L = null, index = [], mode = 'walk', wander = null, room = -2, doors = [], flames = null, murals = [], cells = null, mapImg = [], busy = false, txt = {}, gmTxt = {}, last = [1e9, 0, 0, ''], act = null;
-const app = window.app = { me, god, store, quality, get Q() { return Q; }, get L() { return L; }, get mode() { return mode; }, get wander() { return wander; } };
+const app = window.app = { me, god, store, quality, sound, places: PLACES, get Q() { return Q; }, get L() { return L; }, get mode() { return mode; }, get wander() { return wander; } };
 
 // ---------- level ----------
 async function openLevel(key, spot) {
@@ -66,6 +69,12 @@ function dodge() {
   for (let r = 0; r < 16; r += 1.5) for (let i = 0; i < (r ? 12 : 1); i++) { const x = me.x + Math.cos(i * .524) * r, z = me.z + Math.sin(i * .524) * r, o = L.at(me.p, x, z); if (o && Math.abs(o.h - me.y) < 3 && L.clear(me.p, x, z, 1.4) && ok(x, z)) { me.x = x; me.z = z; me.y = o.h; me.eye = o.h + EYE; return; } }
 }
 function faceOpen() { let b = 0, best = me.yaw; for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; let d = 0; while (d < 60 && L.at(me.p, me.x - Math.sin(a) * d, me.z - Math.cos(a) * d)) d += 2; if (d > b) { b = d; best = a; } } me.yaw = best; me.pitch = 0; }
+// stand at a famous place and face what makes it one
+app.goPlace = async (i) => {
+  const q = PLACES[i]; if (!q || busy) return; if (mode !== 'walk') await setMode('walk');
+  if (L?.key !== q.k) await openLevel(q.k, q.at); else jump(q.at); if (L?.key !== q.k) return;
+  me.yaw = q.look ? Math.atan2(me.x - q.look[0], me.z - q.look[1]) : q.yaw; me.pitch = (q.tilt || 0) * Math.PI / 180; store.pos = [me.x, me.y, me.z]; save();
+};
 const loadGM = async () => { const k = L.key; if (!index[0].text || gmTxt._k === k) return; try { const j = await (await fetch(`data/text/${k}.gm.json`)).json(); if (L.key === k) { gmTxt = j; gmTxt._k = k; } } catch { toast('GM notes are not included in this copy.'); } };
 
 // ---------- lights and flames ----------
@@ -265,6 +274,7 @@ function render(dt, still) {
     if (Math.hypot(me.x - last[0], me.z - last[1]) > 14) { last = [me.x, me.z]; refreshProps(me.x, me.z, see()); solids = near(L.J.props, 40).filter((p) => SOLID[p.t]); }
     walk(dt); refreshMurals(me.x, me.z, dt ? 1 : 99); stepDoors(dt, me.x, me.z, 150); drawMobs(clock, me.x, me.z, see() * .8); lightUp(dt || 1, clock); const bob = app.moving ? Math.sin(clock * 8.4) * .045 : 0;
     cam.position.set(me.x, me.eye + bob - me.dip, me.z); cam.rotation.set(me.pitch, me.yaw, 0); lamp.position.set(me.x + Math.cos(me.yaw) * 1.1 * hand.side - Math.sin(me.yaw) * .6, me.eye - .2, me.z - Math.sin(me.yaw) * 1.1 * hand.side - Math.cos(me.yaw) * .6); lamp.intensity = 62 * store.bright * (.96 + .04 * Math.sin(clock * 11) * Math.sin(clock * 4.1)); hemi.intensity = (L.J.sky ? 2.1 : .8 + .7 * (.0115 - air.d) / .0068 + 1.5 * air.glow) * store.bright; if (L.J.sky) lamp.intensity = 0; useLight(L, me.p); breathe(dt || 1); U.uTime.value = clock; U.uBake.value = 1.15 * store.bright; U.uAo.value = 1; U.uLamp.value.copy(lamp.position); U.uLampK.value = L.J.sky ? 0 : 1.4 * store.bright;
+    sound.tick(dt, L, me, wander);
     acc += dt; if (acc > .2 || !dt) { acc = 0; stepSigns(); explore(); prompt(); drawMap($('mini'), false); }
   } else { U.uBake.value = U.uAo.value = U.uLampK.value = 0; orbit(); if (mode === 'god') { if (last[0] === 1e9 || Math.hypot(god.x - last[0], god.z - last[1]) > 60) { last = [god.x, god.z]; refreshProps(god.x, god.z, coarse ? 260 : 500); } drawMobs(clock, god.x, god.z, coarse ? 260 : 500); stepDoors(dt, god.x, god.z, coarse ? 200 : 400); } }
   if (still) return; renderer.render(scene, cam); if (mode === 'walk' && !L.J.sky) hand.draw(renderer, cam.aspect, dt, clock, me, app.moving, store.bright); if (mode !== 'walk') drawLabels();
@@ -281,7 +291,7 @@ canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture?.(e.poi
 canvas.addEventListener('pointermove', (e) => {
   if (document.pointerLockElement === canvas) { me.yaw -= e.movementX * .0024; me.pitch = Math.max(-1.4, Math.min(1.4, me.pitch - e.movementY * .0024)); return; }
   const t = touches.get(e.pointerId); if (!t) return; const dx = e.clientX - t.x, dy = e.clientY - t.y; t.x = e.clientX; t.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
-  if (mode === 'walk') { if (t.move) { let X = t.x - t.sx, Y = t.y - t.sy; const l = Math.hypot(X, Y), R = 52; if (l > R) { X *= R / l; Y *= R / l; } nub.style.transform = `translate(${X}px,${Y}px)`; const dead = l < 7 ? 0 : 1; input.s = X / R * dead; input.f = -Y / R * dead; input.touch = true; } else { const k = t.type === 'touch' ? .0062 : .004; me.yaw += dx * k; me.pitch = Math.max(-1.4, Math.min(1.4, me.pitch + dy * k)); } return; }
+  if (mode === 'walk') { if (t.move) { let X = t.x - t.sx, Y = t.y - t.sy; const l = Math.hypot(X, Y), R = 52; if (l > R) { X *= R / l; Y *= R / l; } nub.style.transform = `translate(${X}px,${Y}px)`; const dead = l < 7 ? 0 : 1; input.s = X / R * dead; input.f = -Y / R * dead; input.touch = true; } else { const touch = t.type !== 'mouse', k = touch ? .0062 : .004; me.yaw -= dx * k * (touch && store.invertX ? -1 : 1); me.pitch = Math.max(-1.4, Math.min(1.4, me.pitch - dy * k * (touch && store.invertY ? -1 : 1))); } return; }
   const T = [...touches.values()]; if (T.length === 2) { const [a, b] = T, d = Math.hypot(a.x - b.x, a.y - b.y), an = Math.atan2(a.y - b.y, a.x - b.x), my = (a.y + b.y) / 2; if (pinch) { god.d *= pinch.d / Math.max(20, d); let q = an - pinch.an; q = Math.atan2(Math.sin(q), Math.cos(q)); god.az += q; god.po -= (my - pinch.my) * .005; } pinch = { d, an, my }; } else if (t.b === 2 || e.shiftKey) { god.az -= dx * .006; god.po -= dy * .005; } else pan(dx, dy);
 });
 const up = (e) => { const t = touches.get(e.pointerId); touches.delete(e.pointerId); pinch = null; if (!t) return; if (t.move) { stick.hidden = true; input.f = input.s = 0; } if (moved < 9 && e.type === 'pointerup') { if (mode !== 'walk') tap(e.clientX, e.clientY); else if (t.locked) knock(innerWidth / 2, innerHeight / 2); else knock(e.clientX, e.clientY); } };
@@ -290,4 +300,6 @@ const KEY = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'q', ArrowRight: 'e', Key
 addEventListener('keydown', (e) => { if (e.target.matches?.('input,select,textarea')) return; if (KEY[e.code]) { input.keys.add(KEY[e.code]); if (mode === 'walk') e.preventDefault(); } input.run = e.shiftKey; if (e.code === 'Space' && mode === 'walk' && e.target === document.body) { e.preventDefault(); app.leap(); } if (e.repeat) return; if (/^Digit[1-4]$/.test(e.code)) app.act(+e.code[5] - 1); if (e.code === 'KeyE' || e.code === 'Enter' && e.target === document.body) app.act(); if (e.code === 'KeyG') setMode(mode === 'walk' ? 'god' : 'walk'); if (e.code === 'KeyM') ui.map(); if (e.code === 'Escape') ui.closeMenus(); });
 addEventListener('keyup', (e) => { if (KEY[e.code]) input.keys.delete(KEY[e.code]); input.run = e.shiftKey; }); addEventListener('blur', () => input.keys.clear());
 
-(async () => { await lodReady; try { index = app.index = await (await fetch('data/index.json')).json(); } catch { ui.fail('The dungeon data did not load. If you opened this file directly, serve the folder from a web server instead.'); return; } document.body.dataset.role = store.gm ? 'gm' : 'player'; ui.init(app); const h = decodeURIComponent(location.hash.slice(1)), t = h && index.flatMap((l) => l.r.map((r) => [l.k, r])).find(([, r]) => r[0] === h); if (t) await openLevel(t[0], [t[1][2], t[1][3], t[1][4]]); else await openLevel(index.some((l) => l.k === store.level) ? store.level : 'AV', store.pos); app.ready = true; requestAnimationFrame(loop); })();
+(async () => { await lodReady; try { index = app.index = await (await fetch('data/index.json')).json(); } catch { ui.fail('The dungeon data did not load. If you opened this file directly, serve the folder from a web server instead.'); return; } document.body.dataset.role = store.gm ? 'gm' : 'player'; ui.init(app); const h = decodeURIComponent(location.hash.slice(1)), t = h && index.flatMap((l) => l.r.map((r) => [l.k, r])).find(([, r]) => r[0] === h); if (t) await openLevel(t[0], [t[1][2], t[1][3], t[1][4]]); else if (!store.started) await app.goPlace(0); // a first visit opens on a famous view; after that, where you left off
+  else await openLevel(index.some((l) => l.k === store.level) ? store.level : 'AV', store.pos);
+  if (L) { store.started = 1; save(); } app.ready = true; requestAnimationFrame(loop); })();

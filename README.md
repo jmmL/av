@@ -9,11 +9,13 @@ Open the GitHub Pages address of this repository. To run it on your own computer
 | | Phone | Computer |
 |---|---|---|
 | Walk | Drag on the left side, further to run | W A S D or arrows, Shift to run |
-| Look | Drag on the right side | Click the view, then move the mouse (Esc frees it) |
+| Look | Drag on the right side (up looks up; can be inverted in Settings) | Click the view, then move the mouse (Esc frees it) |
 | Stairs, ledges, doors | Tap the orange button | E |
 | Jump | Tap Jump | Space |
 | Choose between several ways | Tap the one you want | 1 to 4 |
 | Map | Tap the small map | M |
+
+Settings also lists famous places to jump to, and has volume sliders for the music and the creature sounds. Sound starts after the first tap or click. On an iPhone, turn silent mode off to hear it.
 
 Player mode shows only what you have found. GM mode adds a god view, the whole map, secret doors and full room titles. Add a room number to the address to start there, for example `#3-90`.
 
@@ -21,6 +23,7 @@ Player mode shows only what you have found. GM mode adds a god view, the whole m
 
 - `index.html`, `app.js`, `style.css`: the built page.
 - `data/`: one compressed file per level, with shapes, furniture and creatures. Creature labels and room summaries are our own words.
+- `audio/`: the music and creature sounds, all synthesised for this project by `source/sound.py`. The chatter is nonsense syllables, not recordings or words.
 - `tex/`: generated textures, as KTX2 for the graphics chip with JPEG fallbacks.
 - `basis/`: the Basis Universal transcoder that unpacks KTX2, copied from three.js (Apache 2.0).
 - `source/`: the page's JavaScript. Run `npm install` and `npm run build` in that folder to rebuild `app.js`.
