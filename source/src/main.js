@@ -21,6 +21,7 @@ import { Lantern } from './lantern.js';
 import { ui, $, toast, renderText } from './ui.js';
 import { PLACES } from './places.js';
 import { Sound } from './audio.js';
+import { Scans } from './scans.js';
 import { buildChasm, inChasm } from './chasm.js';
 import { buildVista, sky as skyDome, tickSky, HORIZON, SUN } from './vista.js';
 
@@ -38,20 +39,21 @@ const spots = Array.from({ length: 2 }, () => { const l = new THREE.PointLight('
 const things = finishes(), builder = new Builder(coarse ? 1.5e6 : 4e6), pools = new Pools(scene, things, builder, 'p:'), mobs = new Pools(scene, things, builder, 'm:'), M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E3 = new THREE.Euler(0, 0, 0, 'YXZ');
 const glow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, 'rgba(255,225,170,.75)'); r.addColorStop(.5, 'rgba(255,170,90,.2)'); r.addColorStop(1, 'rgba(255,140,60,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const hand = new Lantern(glow, coarse);
+const scans = new Scans(scene); scans.load().then(() => { last[0] = 1e9; });
 const shade = new Shadows(scene); let Q = null;
-scene.onBeforeRender = (r, s, c) => { pools.cull(c); mobs.cull(c); }; // only what is in view is sent to be drawn
+scene.onBeforeRender = (r, s, c) => { pools.cull(c); mobs.cull(c); scans.cull(c); }; // only what is in view is sent to be drawn
 const meter = new Meter($('fps'), renderer.info);
 const quality = new Quality(store.quality, coarse, (q) => { Q = q; renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); renderer.setSize(innerWidth, innerHeight, false); U.uRelief.value = q.relief; setAniso(q.aniso); });
 const me = { x: 0, y: 0, z: 0, p: null, yaw: 0, pitch: 0, eye: 0 }, god = { x: 0, y: 0, z: 0, d: 260, az: .5, po: .85 };
 let L = null, index = [], mode = 'walk', wander = null, room = -2, doors = [], flames = null, murals = [], cells = null, mapImg = [], busy = false, txt = {}, gmTxt = {}, last = [1e9, 0, 0, ''], act = null;
-const app = window.app = { me, god, store, quality, sound, places: PLACES, get Q() { return Q; }, get L() { return L; }, get mode() { return mode; }, get wander() { return wander; } };
+const app = window.app = { scans, me, god, store, quality, sound, places: PLACES, get Q() { return Q; }, get L() { return L; }, get mode() { return mode; }, get wander() { return wander; } };
 
 // ---------- level ----------
 async function openLevel(key, spot) {
   if (busy) return; busy = true; quality.rest(3); ui.loading(index.find((l) => l.k === key)?.n || key);
   try {
     const [nl, t] = await Promise.all([fetchLevel(key), index[0].text ? fetch(`data/text/${key}.json`).then((r) => r.ok ? r.json() : {}).catch(() => ({})) : {}]);
-    if (L) { dropLight(); scene.remove(L.group); L.dispose(); pools.clear(); mobs.clear(); builder.drop(); builder.trim(); for (const m of murals) freeMural(m); for (const d of doors) d.obj && scene.remove(d.obj); if (flames) { scene.remove(flames); flames.geometry.dispose(); } if (overview) { scene.remove(overview); overview = null; } }
+    if (L) { dropLight(); scene.remove(L.group); L.dispose(); pools.clear(); mobs.clear(); scans.clear(); builder.drop(); builder.trim(); for (const m of murals) freeMural(m); for (const d of doors) d.obj && scene.remove(d.obj); if (flames) { scene.remove(flames); flames.geometry.dispose(); } if (overview) { scene.remove(overview); overview = null; } }
     L = nl; txt = t; gmTxt = {}; store.level = key; if (L.J.chasm) L.group.add(L.chasm = buildChasm(L)); if (key === 'EX') try { L.group.add(L.vista = await buildVista(quality.name === 'low')); } catch (e) { console.error(e); toast('The view did not load. Check your connection and try again.'); } scene.add(L.group); room = -2; last[0] = 1e9;
     const J = L.J; doors = J.doors.map(([x, y, z, r, w, t, H, mat, tint, mat2 = mat, tint2 = tint]) => ({ x, y, z, r, w, t, H, mat, tint, mat2, tint2, id: `${Math.round(x)},${Math.round(z)}`, k: 0, open: t === 3 && !!store.seen[key]?.open?.includes(`${Math.round(x)},${Math.round(z)}`) })); murals = J.murals.map((m) => ({ m, mesh: null })); const solid = J.props.filter((p) => SOLID[p.t]).map((p) => [p.x, p.z, p.t === 'column' ? (p.s || 1) : (p.rad || SOLID[p.t])]); L.space = settleStanding(L, solid); wander = new Wander(L, index.find((l) => l.k === key)?.w || [], key, L.space.caps); buildFlames(J.lights); ways = doors.some((d) => d.t === 3) ? wayOut() : null; buildCells(); clearSigns(); mapImg = [];
     if (store.gm) await loadGM();
@@ -123,7 +125,7 @@ const BIG = { colossus: 250, facepillar: 120, eyeoval: 150, rib: 90, wainscot: 7
 // a copy without the cached fields, to hand to the worker
 const plain = (p) => { const { _k, _sh, ...q } = p; return q; };
 function refreshProps(cx, cz, R) {
-  pools.begin(cx, cz); for (const p of L.J.props) { if (Math.abs(p.x - cx) > R || Math.abs(p.z - cz) > R) continue; if (mode !== 'walk' && (p.t === 'web' || p.t === 'stalactite')) continue; const s = p.s || 1, lo = mode !== 'walk' || Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > (p.t === 'tree' ? 110 : p.t === 'column' ? 70 : BIG[p.t] || 52) * Q.far; pools.add((p._k ||= propKey(p)) + (lo ? '~' : ''), () => ({ p: plain(p), lo }), p.t === 'column' ? mtx(p.x, p.y, p.z, p.r, s, 1, s) : mtx(p.x, p.y, p.z, p.r, s)); } pools.end();
+  pools.begin(cx, cz); scans.begin(cx, cz); for (const p of L.J.props) { if (Math.abs(p.x - cx) > R || Math.abs(p.z - cz) > R) continue; if (mode !== 'walk' && (p.t === 'web' || p.t === 'stalactite')) continue; const s = p.s || 1, lo = mode !== 'walk' || Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > (p.t === 'tree' ? 110 : p.t === 'column' ? 70 : BIG[p.t] || 52) * Q.far; if (scans.prop(p, lo)) continue; pools.add((p._k ||= propKey(p)) + (lo ? '~' : ''), () => ({ p: plain(p), lo }), p.t === 'column' ? mtx(p.x, p.y, p.z, p.r, s, 1, s) : mtx(p.x, p.y, p.z, p.r, s)); } pools.end(); scans.end();
 }
 const holder = (m) => m.m.k === 'relief' ? 1 : m.m.k === 'mosaic' ? .97 : .94;
 function freeMural(m) { if (m.mesh) { scene.remove(m.mesh); m.mesh.material.map.dispose(); m.mesh.material.dispose(); m.mesh.geometry.dispose(); m.mesh = null; } }
@@ -159,14 +161,15 @@ function stepDoors(dt, cx, cz, R) {
   for (const d of doors) {
     const dist = Math.hypot(d.x - cx, d.z - cz); if (dist > R + 25) { if (d.obj) { scene.remove(d.obj); d.obj.traverse((m) => { if (m.isSprite) { m.material.map.dispose(); m.material.dispose(); } else m.geometry?.dispose(); }); d.obj = null; } continue; } if (dist < R && !d.obj) scene.add(d.obj = doorObj(d)); if (!d.obj) continue;
     let want = d.t === 3 ? d.open || store.gm && mode === 'walk' && dist < 9 && Math.abs(d.y - me.y) < 8 : mode === 'walk' && dist < 8 && Math.abs(d.y - me.y) < 8; if (!want && d.t !== 3) for (const g of wander.groups) if (Math.hypot(g.x - d.x, g.z - d.z) < 8) { want = true; break; }
+    if (want && d.k === 0 && mode === 'walk' && Math.abs(d.y - me.y) < 14) sound.door(d.t === 0 ? 'wood' : d.t === 3 ? 'secret' : 'stone', dist);
     d.k += (want ? 1 : -1) * dt * (d.t ? 1.1 : 1.8); d.k = Math.min(1, Math.max(0, d.k)); const e = d.k * d.k * (3 - 2 * d.k); d.leaf.forEach((g, i) => { if (d.t === 0) g.rotation.y = -e * 1.65; else if (d.t === 1) g.position.x = (i ? 1 : -1) * (d.w / 2 + e * d.w * .46); else g.position.y = -e * (d.t === 3 ? d.H + .4 : H0) * .985; }); }
 }
 const WIDE = /wolf|lizard$|squid|jelly|centipede|spider|dragon|salamander|setbeast|frog|cephalopod|xorn|achaierai|selenite|c_lion|kaliyani/, BODILESS = /ghost|wraith|shadow|fish/, VARIED = /^(halfling|human|priscian|varlet|cultist|guildsman|wiskin|thorcin|caveman|slave)$/;
 function drawMobs(t, cx, cz, R) {
-  mobs.begin(cx, cz); shade.begin(); let n = 0; const add = (a, name, seed, x, y, z, yaw, s, fly, ph, walk) => { const stat = /petrif/i.test(name), v = seed % (VARIED.test(a) ? 6 : 3), k = `${a}|${(name || '').slice(0, 40)}|${v}`; let yy = y, rz = 0, rx = 0; if (!stat) { if (fly || a === 'fish') yy += (a === 'fish' ? .2 : 5.2) + Math.sin(t * 1.7 + ph) * .5; else if (a === 'ghost') yy += Math.sin(t + ph) * .3; else if (walk) { yy += Math.abs(Math.sin(t * 6 + ph)) * .14; rz = Math.sin(t * 6 + ph) * .035; } else { rz = Math.sin(t * 1.1 + ph) * .012; rx = Math.sin(t * .8 + ph * 2) * .012; yaw += Math.sin(t * .35 + ph) * .1; } } const lo = mode !== 'walk' || (x - cx) ** 2 + (z - cz) ** 2 > (s > 1.4 ? 5200 : 2300) * Q.far ** 2; mobs.add(lo ? k + '~' : k, () => ({ a, name, seed: v, lo }), mtx(x, yy, z, yaw, s, s * (stat || walk ? 1 : 1 + Math.sin(t * 1.6 + ph) * .008), s, rx, rz)); n++; };
+  mobs.begin(cx, cz); scans.begin(cx, cz, 'mobs'); shade.begin(); let n = 0; const add = (a, name, seed, x, y, z, yaw, s, fly, ph, walk) => { const stat = /petrif/i.test(name), v = seed % (VARIED.test(a) ? 6 : 3), k = `${a}|${(name || '').slice(0, 40)}|${v}`; let yy = y, rz = 0, rx = 0; if (!stat) { if (fly || a === 'fish') yy += (a === 'fish' ? .2 : 5.2) + Math.sin(t * 1.7 + ph) * .5; else if (a === 'ghost') yy += Math.sin(t + ph) * .3; else if (walk) { yy += Math.abs(Math.sin(t * 6 + ph)) * .14; rz = Math.sin(t * 6 + ph) * .035; } else { rz = Math.sin(t * 1.1 + ph) * .012; rx = Math.sin(t * .8 + ph * 2) * .012; yaw += Math.sin(t * .35 + ph) * .1; } } const lo = mode !== 'walk' || (x - cx) ** 2 + (z - cz) ** 2 > (s > 1.4 ? 5200 : 2300) * Q.far ** 2; if (a === 'rat' && !stat && scans.rat(x, yy, z, yaw, s, lo)) { n++; return; } mobs.add(lo ? k + '~' : k, () => ({ a, name, seed: v, lo }), mtx(x, yy, z, yaw, s, s * (stat || walk ? 1 : 1 + Math.sin(t * 1.6 + ph) * .008), s, rx, rz)); n++; };
   const under = (a, x, y, z, s, fly, c) => { if (mode === 'walk' && !BODILESS.test(a) && (x - cx) ** 2 + (z - cz) ** 2 < 110 ** 2) shade.add(x, y, z, (WIDE.test(a) ? 3.2 : 1.6) * s * (fly ? .7 : 1), c.away, fly ? 0 : c.k); };
   for (const p of L.J.npcs) if (Math.abs(p[0] - cx) < R && Math.abs(p[2] - cz) < R) under(p[4], p[0], p[1], p[2], p[5], p[8], p._sh ||= castFrom(L.J.lights, p[0], p[1], p[2])), add(p[4], p._n ??= p[6] || nameNear(p), p[9], p[0], p[1], p[2], p[3], p[5], p[8], p[9], false);
-  for (const [x, y, z, yaw, m, g] of wander.each()) if (Math.abs(x - cx) < R && Math.abs(z - cz) < R) under(m.u.a, x, y, z, m.s, m.u.f, castFrom(L.J.lights, x, y, z)), add(m.u.a, m.u.n, m.seed, x, y, z, yaw, m.s, m.u.f, m.seed * 2 + m.s * 9, g.move); mobs.end(); shade.end(); return n;
+  for (const [x, y, z, yaw, m, g] of wander.each()) if (Math.abs(x - cx) < R && Math.abs(z - cz) < R) under(m.u.a, x, y, z, m.s, m.u.f, castFrom(L.J.lights, x, y, z)), add(m.u.a, m.u.n, m.seed, x, y, z, yaw, m.s, m.u.f, m.seed * 2 + m.s * 9, g.move); mobs.end(); scans.end('mobs'); shade.end(); return n;
 }
 const nameNear = (p) => { const i = L.J.npcs.indexOf(p); for (let j = i; j >= 0; j--) if (L.J.npcs[j][7] === p[7] && L.J.npcs[j][4] === p[4] && L.J.npcs[j][6]) return L.J.npcs[j][6]; return ''; };
 
@@ -314,7 +317,7 @@ function render(dt, still) {
     if (Math.hypot(me.x - last[0], me.z - last[1]) > 14) { last = [me.x, me.z]; refreshProps(me.x, me.z, see()); solids = near(L.J.props, 40).filter((p) => SOLID[p.t]); }
     walk(dt); refreshMurals(me.x, me.z, dt ? 1 : 99); stepDoors(dt, me.x, me.z, 150); drawMobs(clock, me.x, me.z, see() * .8); lightUp(dt || 1, clock); const bob = app.moving ? Math.sin(clock * 8.4) * .045 : 0;
     cam.position.set(me.x, me.eye + bob - me.dip, me.z); cam.rotation.set(me.pitch, me.yaw, 0); lamp.position.set(me.x + Math.cos(me.yaw) * 1.1 * hand.side - Math.sin(me.yaw) * .6, me.eye - .2, me.z - Math.sin(me.yaw) * 1.1 * hand.side - Math.cos(me.yaw) * .6); lamp.intensity = 72 * store.bright * (.96 + .04 * Math.sin(clock * 11) * Math.sin(clock * 4.1)); hemi.intensity = (L.J.sky ? 2.1 : .2 + .45 * air.lit + 1.6 * air.glow) * store.bright; if (L.J.sky) lamp.intensity = 0; useLight(L, me.p); breathe(dt || 1); U.uTime.value = clock; U.uBake.value = 1.15 * store.bright; U.uAo.value = 1; U.uLamp.value.copy(lamp.position); U.uLampK.value = L.J.sky ? 0 : 1.4 * store.bright;
-    sound.tick(dt, L, me, wander);
+    sound.tick(dt, L, me, wander, room, inChasm(L.J, me.x, me.y, me.z, 25));
     acc += dt; if (acc > .2 || !dt) { acc = 0; stepSigns(); explore(); prompt(); drawMap($('mini'), false); }
   } else { U.uBake.value = U.uAo.value = U.uLampK.value = 0; godKeys(dt); orbit(); if (mode === 'god') { if (last[0] === 1e9 || Math.hypot(god.x - last[0], god.z - last[1]) > 60) { last = [god.x, god.z]; refreshProps(god.x, god.z, coarse ? 260 : 500); } drawMobs(clock, god.x, god.z, coarse ? 260 : 500); stepDoors(dt, god.x, god.z, coarse ? 200 : 400); } }
   builder.sync = !app.run && !app.useWorker; builder.pump(); stepWays(builder.sync ? 1e9 : 3); // tests stop the loop and want everything at once

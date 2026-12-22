@@ -1,4 +1,4 @@
-// Sound: the soundtrack, and the noises creatures make near you. Everything is made by src/sound.py.
+// Sound: the soundtrack and the noises creatures make near you (made by src/sound.py), and recorded area sounds, doors and echo (src/scansound.py).
 // Browsers (iPhone Safari most of all) stay silent until the first tap, so nothing starts before one.
 
 // which sounds each model makes: a call, or a voice that chatters ("say-")
@@ -14,6 +14,7 @@ const VOICE = {
   setpriest: 'say-chant', cultist: 'say-chant', monk: 'say-chant', disciplined: 'say-man', ibisguard: 'say-chant',
 };
 const REACH = 48; // feet
+const BED = { drips: .55, air: .35, rumble: .5 }; // loudness of each area's loop
 
 export class Sound {
   constructor(store) {
@@ -24,7 +25,7 @@ export class Sound {
   unlock() {
     if (!this.ctx) {
       const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-      this.ctx = new C(); this.music = this.ctx.createGain(); this.fx = this.ctx.createGain(); this.music.connect(this.ctx.destination); this.fx.connect(this.ctx.destination); this.levels();
+      this.ctx = new C(); this.music = this.ctx.createGain(); this.fx = this.ctx.createGain(); this.music.connect(this.ctx.destination); this.fx.connect(this.ctx.destination); this.levels(); this.wet = this.ctx.createGain(); this.wet.gain.value = 0;
       fetch('audio/index.json').then((r) => r.json()).then((j) => { this.index = j; this.track = Math.floor(Math.random() * j.music.length); this.playMusic(); }).catch(() => { /* a copy without sound stays silent */ });
     }
     if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume();
@@ -54,11 +55,34 @@ export class Sound {
     }
     this.roar.gain.setTargetAtTime(k * .9, this.ctx.currentTime, .4);
   }
+  // each kind of place has its own air: dripping caves, the hush of built halls, a rumble from the great chasm. One loops at a time, fading to the next.
+  bed(want) {
+    this.beds ||= {};
+    for (const [k, b] of Object.entries(this.beds)) if (b.gain) b.gain.gain.setTargetAtTime(k === want ? BED[k] : 0, this.ctx.currentTime, 1.1);
+    if (!want || this.beds[want]) return; const slot = this.beds[want] = {};
+    this.load(`bed-${want}.mp3`).then((d) => { if (!d) { delete this.beds[want]; return; } const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = d; s.loop = true; s.loopStart = .05; s.loopEnd = d.duration - .08; g.gain.value = 0; s.connect(g); g.connect(this.fx); s.start(); slot.gain = g; this.buf.delete(`bed-${want}.mp3`); });
+  }
+  // how much a great room or a cave rings: creature noises and doors are sent through a real cave's echo
+  echo(k) {
+    if (!this.verb && k > 0 && !this.verbing) { this.verbing = true; this.load('echo.mp3').then((d) => { if (!d) return; const v = this.ctx.createConvolver(); v.buffer = d; this.wet.connect(v); v.connect(this.fx); this.verb = v; }); }
+    this.wet.gain.setTargetAtTime(k, this.ctx.currentTime, .5);
+  }
+  place(L, me, room, gulf) {
+    const r = room >= 0 ? L.rooms[room] : null, cave = r?.st === 'cave', sky = L.J.sky || L.J.key === 'EX';
+    this.bed(sky ? null : gulf ? 'rumble' : cave ? 'drips' : 'air');
+    this.echo(sky || !r ? 0 : Math.min(.6, (cave ? .2 : 0) + (gulf ? .35 : 0) + Math.max(0, (r.h - 12) / 60) + Math.min(.25, r.a / 12000)));
+  }
+  async door(kind, dist) {
+    if (!this.ctx || this.ctx.state !== 'running' || !(this.store.sfx > 0) || dist > 40) return;
+    const creak = kind === 'wood', name = creak ? 'creak.mp3' : `door-${kind}.mp3`, d = await this.load(name), slot = creak && this.index?.fx.creak?.[0]; if (!d || creak && !slot) return;
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = d; g.gain.value = (creak ? .5 : .9) * Math.pow(1 - dist / 40, 1.3); s.connect(g); g.connect(this.fx); g.connect(this.wet); if (creak) s.start(0, slot[0], slot[1]); else s.start();
+    this.played.push(`door-${kind}`); if (this.played.length > 30) this.played.shift();
+  }
   // creatures nearby call out now and then; those that talk chatter more when they have company
-  tick(dt, L, me, wander) {
+  tick(dt, L, me, wander, room, gulf) {
     if (!this.ctx || !this.index || this.ctx.state !== 'running') return;
     this.falls(L, me); if (!(this.store.sfx > 0)) return;
-    this.acc += dt; if (this.acc < .25) return; this.acc = 0; const now = this.ctx.currentTime;
+    this.acc += dt; if (this.acc < .25) return; this.acc = 0; this.place(L, me, room, gulf); const now = this.ctx.currentTime;
     if (L !== this.level) { this.level = L; this.who.clear(); }
     const near = [], add = (key, a, name, seed, x, y, z) => { const d = Math.hypot(x - me.x, z - me.z); if (d < REACH && Math.abs(y - me.y) < 14 && VOICE[a] && !/petrif|statue|corpse|remains|dead body/i.test(name)) near.push({ key, a, seed, x, z, d }); };
     L.J.npcs.forEach((p, i) => add(i, p[4], p[6] || p._n || '', p[9], p[0], p[1], p[2]));
@@ -84,7 +108,7 @@ export class Sound {
     g.gain.value = Math.pow(1 - c.d / REACH, 1.6) * (blocked ? .3 : 1); let tail = g;
     if (blocked) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 800; g.connect(f); tail = f; }
     if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = c.d < 1 ? 0 : .8 * ((c.x - me.x) * Math.cos(me.yaw) - (c.z - me.z) * Math.sin(me.yaw)) / c.d; tail.connect(p); tail = p; }
-    src.connect(g); tail.connect(this.fx); this.live++; src.onended = () => { this.live--; tail.disconnect(); };
+    src.connect(g); tail.connect(this.fx); tail.connect(this.wet); this.live++; src.onended = () => { this.live--; tail.disconnect(); };
     src.start(0, slots[i][0], slots[i][1] + .02);
     this.played.push(kind); if (this.played.length > 30) this.played.shift();
   }
