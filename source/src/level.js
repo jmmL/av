@@ -1,11 +1,12 @@
 // Loads one level file and answers questions about it: floor height, region, room, walkability.
 import * as THREE from 'three';
-const TILE = { ashlar: 8, plaster: 12, granite: 8, pebble: 7, octa: 12, rock: 14, flag: 12, tile: 10, dirt: 14, relief: 8, wood: 8, water: 22, slime: 10, grass: 18, cobble: 13 };
+import { lit } from './light.js';
+const TILE = { ashlar: 8, plaster: 11, granite: 8, pebble: 7, octa: 8, rock: 17, flag: 12, tile: 8, dirt: 13, relief: 9, wood: 7, water: 20, slime: 9, grass: 14, cobble: 11, slab: 11 };
 const CHUNK = 80, texCache = {};
 const loader = new THREE.TextureLoader();
-export function texture(name) {
-  if (!texCache[name]) { const t = texCache[name] = loader.load(window.FILES ? `data:image/jpeg;base64,${window.FILES[`tex/${name}.jpg`]}` : `tex/${name}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.repeat.setScalar(1 / 8 / TILE[name]); }
-  return texCache[name];
+export function texture(name, relief = '') {
+  const f = name + relief; if (!texCache[f]) { const t = texCache[f] = loader.load(window.FILES ? `data:image/jpeg;base64,${window.FILES[`tex/${f}.jpg`]}` : `tex/${f}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (!relief) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.repeat.setScalar(1 / 8 / TILE[name]); }
+  return texCache[f];
 }
 export async function fetchLevel(key) {
   const r = await fetch(`data/${key}.bin`); if (!r.ok) throw new Error(`Level ${key} did not load (${r.status})`);
@@ -20,7 +21,7 @@ export class Level {
   constructor(buf) {
     const n = new DataView(buf).getUint32(0, true), J = this.J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n;
     this.key = J.key; this.rooms = J.rooms; this.regs = J.regs;
-    const arr = (T, i) => { const [o, l] = J.blobs[i]; return new T(buf, base + o, l / T.BYTES_PER_ELEMENT); };
+    const arr = this.blob = (T, i) => { const [o, l] = J.blobs[i]; return new T(buf, base + o, l / T.BYTES_PER_ELEMENT); };
     this.pieces = J.pieces.map((p) => ({ ...p, reg: arr(Uint16Array, p.grid), fl: arr(Uint8Array, p.grid + 1), z16: p.zg ? arr(Int16Array, p.zg[0]) : null }));
     this.group = new THREE.Group(); this.ceil = new THREE.Group(); this.group.add(this.ceil);
     for (const [name, m] of Object.entries(J.mesh)) this.addMesh(name, m, arr);
@@ -66,7 +67,12 @@ export class Level {
   }
   dispose() { this.group.traverse((m) => m.geometry?.dispose()); }
 }
-const mats = {};
+const mats = {}, rough = { rock: 1.15, dirt: .8, relief: 1.2, water: .5, slime: .7, plaster: .7 };
+// a wall or floor finish: its colour picture, its relief picture, and the light read from light.js
+export function surface(n, more = {}, id = '') {
+  const m = new THREE.MeshLambertMaterial({ map: texture(n), normalMap: texture(n, '_n'), vertexColors: true, flatShading: true, ...more }), water = n === 'water', k = rough[n] || 1; m.normalScale.set(k, -k);
+  return lit(m, `world${water ? 'w' : ''}${id}`, (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float big = dot(texture2D(map, vMapUv.yx * .137 + .31).rgb, vec3(.4)) + .06; diffuseColor.rgb *= mix(1., big * 1.12, .5); }').replace('#include <normal_fragment_maps>', `{ vec3 nt = texture2D(normalMap, vNormalMapUv${water ? ' + vec2(uTime * .012, uTime * .007)' : ''}).xyz; ${water ? 'nt = .5 * (nt + texture2D(normalMap, vNormalMapUv * 1.37 + vec2(-uTime * .009, uTime * .011)).xyz);' : ''} gPolish = nt.z; vec2 d = (nt.xy * 2. - 1.) * normalScale * uRelief; normal = normalize(tbn * vec3(d, sqrt(max(.05, 1. - dot(d, d))))); }`); });
+}
 function material(n, water) {
-  return mats[n] ||= new THREE.MeshLambertMaterial({ map: texture(n), vertexColors: true, flatShading: true, ...(water ? { transparent: true, opacity: .8, depthWrite: false } : {}), ...(n === 'slime' ? { polygonOffset: true, polygonOffsetFactor: -1 } : {}) });
+  return mats[n] ||= surface(n, { ...(water ? { transparent: true, opacity: .86, depthWrite: false } : {}), ...(n === 'slime' ? { polygonOffset: true, polygonOffsetFactor: -1 } : {}) });
 }

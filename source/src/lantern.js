@@ -22,8 +22,8 @@ export class Lantern {
   draw(renderer, aspect, dt, t, me, moving, bright) {
     const o = this.last, h = Math.min(.05, dt || 0), wrap = (v) => Math.atan2(Math.sin(v), Math.cos(v)); this.k += ((moving ? 1 : 0) - this.k) * Math.min(1, h * 6);
     if (o && h) { const turn = Math.max(-6, Math.min(6, wrap(me.yaw - o.yaw) / h)); this.va += (-this.a * 60 - this.va * 4 + turn * 3.2 + Math.sin(t * 9) * this.k * 5) * h; this.vb += (-this.b * 60 - this.vb * 4 + Math.cos(t * 4.5) * this.k * 5 + (me.air ? me.vy * -.5 : 0)) * h; this.a += this.va * h; this.b += this.vb * h; }
-    this.last = { yaw: me.yaw }; this.cam.aspect = aspect; this.cam.updateProjectionMatrix(); const half = Math.tan(Math.PI / 6) * 1.18 * aspect, x = this.side * Math.min(.5, half * .62), size = Math.min(1, .44 + half * .72), bob = Math.sin(t * 9) * .014 * this.k;
-    this.arm.scale.setScalar(size); this.arm.position.set(x + Math.sin(t * 4.5) * .012 * this.k, -.17 - (1 - size) * .3 + bob - (me.dip || 0) * .1 - Math.max(-.09, Math.min(.09, (me.vy || 0) * .006)), -1.18); this.swing.rotation.set(Math.max(-.5, Math.min(.5, this.b)), .4, Math.max(-.7, Math.min(.7, this.a)));
+    this.last = { yaw: me.yaw }; this.cam.aspect = aspect; this.cam.updateProjectionMatrix(); const half = Math.tan(Math.PI / 6) * 1.18 * aspect, x = this.side * Math.min(.5, half * .7), size = Math.min(.8, .3 + half * .62), bob = Math.sin(t * 9) * .014 * this.k;
+    this.arm.scale.setScalar(size); this.arm.position.set(x + Math.sin(t * 4.5) * .012 * this.k, -.2 - (1 - size) * .34 + bob - (me.dip || 0) * .1 - Math.max(-.09, Math.min(.09, (me.vy || 0) * .006)), -1.18); this.swing.rotation.set(Math.max(-.5, Math.min(.5, this.b)), .4, Math.max(-.7, Math.min(.7, this.a)));
     const f = .94 + .06 * Math.sin(t * 11) * Math.sin(t * 4.1); this.flame.scale.set(1, 2.1 * f, 1); this.halo.material.opacity = .75 * f; this.light.intensity = 1.1 * f; const e = renderer.toneMappingExposure; renderer.autoClear = false; renderer.clearDepth(); renderer.render(this.scene, this.cam); renderer.autoClear = true; renderer.toneMappingExposure = e;
   }
 }

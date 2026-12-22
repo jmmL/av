@@ -1,6 +1,7 @@
 // Surfaces for everything built with the kit: grain, weave, tool marks and shine worked out in the shader from one small noise picture.
 import * as THREE from 'three';
 import { rng } from './kit.js';
+import { lit } from './light.js';
 let noise = null, leaves = null, mats = null;
 function noiseTex() { // tiling value noise in four sizes: r broad, g fine, b streaks
   const S = 256, d = new Uint8Array(S * S * 4), R = rng(7), layer = (n, m = n) => { const g = Float32Array.from({ length: n * m }, R); return (x, y) => { const u = x / S * n, v = y / S * m, i = Math.floor(u), j = Math.floor(v), f = u - i, h = v - j, a = f * f * (3 - 2 * f), b = h * h * (3 - 2 * h), q = (p, r) => g[(r % m) * n + p % n]; return (q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b; }; };
@@ -15,33 +16,41 @@ function leafTex() { // sprays of oak, birch and pine, and a tuft of grass
   cell(3, () => { for (let i = 0; i < 46; i++) { const x = r(-90, 90), h = r(90, 236), b = r(-50, 50); g.fillStyle = shade(); g.beginPath(); g.moveTo(x - 3.4, H / 2); g.quadraticCurveTo(x, H / 2 - h * .6, x + b, H / 2 - h); g.quadraticCurveTo(x + 4, H / 2 - h * .5, x + 3.4, H / 2); g.fill(); } });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
-export function solidMaterial() {
+export function solidMaterial(room = false) { // room: stands in the level and takes its light
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, metalness: 0 }); noise ||= noiseTex();
   m.onBeforeCompile = (s) => {
-    s.uniforms.uNoise = { value: noise }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aux; varying vec3 vOb; varying vec3 vOn; varying float vTy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOb = position; vOn = normal; vTy = aux.z;');
+    s.uniforms.uNoise = { value: noise }; if (!room) s.uniforms.uRelief = { value: 1 }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aux; varying vec3 vOb; varying vec3 vOn; varying float vTy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOb = position; vOn = normal; vTy = aux.z;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D uNoise; varying vec3 vOb; varying vec3 vOn; varying float vTy; float gRough, gMetal, gBump, gH, gGlow;
+${room ? '' : 'uniform float uRelief;'}
+uniform sampler2D uNoise; varying vec3 vOb; varying vec3 vOn; varying float vTy; float gRough, gMetal, gBump, gGlow;
+vec2 gUv, gDx, gDy; int gT;
+// height of the grain at a point; the same sum is read three times to tilt the surface
+float grain(vec2 uv) {
+  if (gT == 1) return texture2D(uNoise, uv * vec2(.55, .3)).b; if (gT == 8) return texture2D(uNoise, uv * vec2(1.6, .5)).b; vec3 f = texture2D(uNoise, uv * .9).rgb; if (gT == 2) return f.r; if (gT == 4) return f.g * .5 + f.r * .5; vec3 n = texture2D(uNoise, uv * .23).rgb; if (gT == 3) return n.r;
+  return f.r * .6 + f.g * .35 + n.r * .4 - .08 * smoothstep(.465, .5, n.r) * smoothstep(.535, .5, n.r);
+}
 void finish(inout vec3 col) {
-  vec3 a = abs(vOn); vec2 uv = a.y > max(a.x, a.z) ? vOb.xz : a.x > a.z ? vOb.zy : vOb.xy; int t = int(vTy + .5); gGlow = 0.;
-  vec3 n = texture2D(uNoise, uv * .23).rgb, f = texture2D(uNoise, uv * .9).rgb; gRough = .92; gMetal = 0.; gBump = .03; gH = f.r;
-  if (t == 0) { float crack = smoothstep(.47, .5, n.r) * smoothstep(.53, .5, n.r); col *= .72 + .34 * n.r + .16 * (f.g - .5) + .12 * f.r; col *= 1. - .13 * crack; gH = f.r * .6 + f.g * .35 - crack * .25; gBump = .026; gRough = .86; }
-  else if (t == 1) { vec2 w = a.y > max(a.x, a.z) ? uv.yx : uv; vec3 g = texture2D(uNoise, w * vec2(.55, .3)).rgb; col *= .58 + .62 * g.b + .18 * (f.g - .5); gH = g.b; gBump = .03; gRough = .72; }
-  else if (t == 2) { col *= .72 + .36 * f.r + .12 * n.g; gRough = .34 + .3 * f.r; gMetal = .45; gH = f.r; gBump = .012; col *= 1.25; }
-  else if (t == 3) { float v = sin(uv.x * 170.) * sin(uv.y * 170.); float d = clamp(1.5 - fwidth(uv.x * 170.) , 0., 1.); col *= .74 + .4 * n.r + .05 * v * d; gH = n.r * .8 + .05 * v * d; gBump = .04; gRough = .96; }
-  else if (t == 4) { col *= .82 + .26 * f.r + .1 * (f.g - .5); col.r *= 1.03; gH = f.g * .5 + f.r * .5; gBump = .014; gRough = .66; }
+  vec3 a = abs(vOn); vec2 uv = a.y > max(a.x, a.z) ? vOb.xz : a.x > a.z ? vOb.zy : vOb.xy; int t = int(vTy + .5); gT = t; gGlow = 0.;
+  vec3 n = texture2D(uNoise, uv * .23).rgb, f = texture2D(uNoise, uv * .9).rgb; gRough = .92; gMetal = 0.; gBump = .03;
+  if (t == 0) { float crack = smoothstep(.47, .5, n.r) * smoothstep(.53, .5, n.r); col *= .74 + .32 * n.r + .16 * (f.g - .5) + .12 * f.r; col *= 1. - .05 * crack; gBump = .024; gRough = .84; }
+  else if (t == 1) { uv = a.y > max(a.x, a.z) ? uv.yx : uv; float g = texture2D(uNoise, uv * vec2(.55, .3)).b; col *= .58 + .62 * g + .18 * (f.g - .5); gBump = .04; gRough = .72; }
+  else if (t == 2) { col *= .9 + .45 * f.r + .15 * n.g; gRough = .34 + .3 * f.r; gMetal = .4; gBump = .012; }
+  else if (t == 3) { float v = sin(uv.x * 170.) * sin(uv.y * 170.); float d = clamp(1.5 - fwidth(uv.x * 170.), 0., 1.); col *= .74 + .4 * n.r + .05 * v * d; gBump = .09; gRough = .96; }
+  else if (t == 4) { col *= .82 + .26 * f.r + .1 * (f.g - .5); col.r *= 1.03; gBump = .014; gRough = .66; }
   else if (t == 5) { col *= .7 + .5 * f.r; gRough = .8; gBump = .03; }
   else if (t == 6) { gGlow = 1.; gBump = 0.; }
   else if (t == 7) { gRough = .1; gMetal = .1; gBump = 0.; col *= .85 + .3 * n.r; }
-  else { vec3 g = texture2D(uNoise, uv * vec2(1.6, .5)).rgb; col *= .56 + .62 * g.b + .24 * (n.r - .5); gH = g.b; gBump = .05; gRough = .95; }
+  else { float g = texture2D(uNoise, uv * vec2(1.6, .5)).b; col *= .56 + .62 * g + .24 * (n.r - .5); gBump = .06; gRough = .95; }
+  gUv = uv; gDx = dFdx(uv); gDy = dFdy(uv);
 }`).replace('#include <color_fragment>', '#include <color_fragment>\nfinish(diffuseColor.rgb);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')
-      .replace('#include <normal_fragment_maps>', `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); float far = clamp(1.3 - length(vViewPosition) / 45., 0., 1.); vec2 dh = clamp(vec2(dFdx(gH), dFdy(gH)), -.25, .25) * gBump * 2.2 * far; vec3 g = sign(dt) * (dh.x * r1 + dh.y * r2); normal = normalize(abs(dt) * normal - g); }`).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * gGlow * .9;');
-  }; m.customProgramCacheKey = () => 'av-solid'; return m;
+      .replace('#include <normal_fragment_maps>', `{ float far = clamp(1.3 - length(vViewPosition) / 45., 0., 1.) * uRelief; if (far > 0. && gBump > 0.) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1), h0 = grain(gUv); vec2 dh = clamp(vec2(grain(gUv + gDx) - h0, grain(gUv + gDy) - h0), -.25, .25) * gBump * 2. * far; vec3 g = sign(dt) * (dh.x * r1 + dh.y * r2); normal = normalize(abs(dt) * normal - g); } }`).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * gGlow * .9;');
+  }; m.customProgramCacheKey = () => 'av-solid'; return room ? lit(m, 'solid', (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', 'gPolish = clamp(.95 - gRough, 0., .8);\n#include <lights_fragment_begin>'); }) : m;
 }
 function leafMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: .42, side: THREE.DoubleSide }); leaves ||= leafTex();
   m.onBeforeCompile = (s) => {
     s.uniforms.uLeaf = { value: leaves }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aux; varying vec2 vLf;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLf = aux.xy;'); // both faces are lit as the crown, not as a flat card
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uLeaf; varying vec2 vLf;').replace('#include <color_fragment>', '#include <color_fragment>\nvec4 lf = texture2D(uLeaf, vLf); diffuseColor.rgb *= lf.rgb * 1.25; diffuseColor.a = lf.a;').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
-  }; m.customProgramCacheKey = () => 'av-leaf'; return m;
+  }; return lit(m, 'leaf');
 }
-export const finishes = () => mats ||= [solidMaterial(), leafMaterial()];
+export const finishes = () => mats ||= [solidMaterial(true), leafMaterial()];

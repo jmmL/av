@@ -1,6 +1,7 @@
 // Arden Vul walkthrough: first-person exploration and god mode.
 import * as THREE from 'three';
-import { fetchLevel, texture, shutOff } from './level.js';
+import { U, useLight, dropLight, lit } from './light.js';
+import { fetchLevel, surface, shutOff } from './level.js';
 import { Pools } from './pools.js';
 import { prop, propKey } from './props.js';
 import { being } from './beings.js';
@@ -11,15 +12,15 @@ import { finishes } from './finish.js';
 import { Lantern } from './lantern.js';
 import { ui, $, toast, renderText } from './ui.js';
 
-const SKY = new THREE.Color('#b4c8d4'), EYE = 5.4, RAD = .95, SEE = 170, STEP = 3.1, coarse = matchMedia('(pointer: coarse)').matches;
+const SKY = new THREE.Color('#b4c8d4'), EYE = 5.1, RAD = .95, STEP = 3.1, coarse = matchMedia('(pointer: coarse)').matches;
 const store = (() => { try { return JSON.parse(localStorage.getItem('av-walk') || '{}'); } catch { return {}; } })();
 const save = () => { try { localStorage.setItem('av-walk', JSON.stringify(store)); } catch { /* private mode: progress lasts for this visit */ } };
 store.seen ||= {}; store.bright ??= 1; store.gm ??= false;
 const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.6 : 2)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.info.autoReset = false;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(72, 1, .25, 420), FOG = new THREE.Color('#0a0807'); scene.background = FOG.clone(); scene.fog = new THREE.FogExp2(FOG, .011); cam.rotation.order = 'YXZ';
-const hemi = new THREE.HemisphereLight('#b9c4d6', '#5a4632', .5), sun = new THREE.DirectionalLight('#fff1d8', 0), lamp = new THREE.PointLight('#ffc98a', 60, 95, 1.25); sun.position.set(.5, 1, .35); scene.add(hemi, sun, lamp);
-const spots = Array.from({ length: coarse ? 4 : 6 }, () => { const l = new THREE.PointLight('#ffa24d', 0, 60, 1.3); l.userData = { src: null, k: 0 }; scene.add(l); return l; });
+const hemi = new THREE.HemisphereLight('#b9c4d6', '#5a4632', .5), sun = new THREE.DirectionalLight('#fff1d8', 0), lamp = new THREE.PointLight('#ffcf98', 60, 110, 1.12); sun.position.set(.5, 1, .35); scene.add(hemi, sun, lamp);
+const spots = Array.from({ length: 2 }, () => { const l = new THREE.PointLight('#ffa24d', 0, 60, 1.3); l.userData = { src: null, k: 0 }; scene.add(l); return l; });
 const things = finishes(), pools = new Pools(scene, things), mobs = new Pools(scene, things), M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E3 = new THREE.Euler(0, 0, 0, 'YXZ');
 const glow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, 'rgba(255,225,170,.75)'); r.addColorStop(.5, 'rgba(255,170,90,.2)'); r.addColorStop(1, 'rgba(255,140,60,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const hand = new Lantern(glow, coarse);
@@ -32,9 +33,9 @@ async function openLevel(key, spot) {
   if (busy) return; busy = true; ui.loading(index.find((l) => l.k === key)?.n || key);
   try {
     const [nl, t] = await Promise.all([fetchLevel(key), index[0].text ? fetch(`data/text/${key}.json`).then((r) => r.ok ? r.json() : {}).catch(() => ({})) : {}]);
-    if (L) { scene.remove(L.group); L.dispose(); pools.clear(); mobs.clear(); for (const m of murals) freeMural(m); for (const d of doors) d.obj && scene.remove(d.obj); if (flames) { scene.remove(flames); flames.geometry.dispose(); } if (overview) { scene.remove(overview); overview = null; } }
+    if (L) { dropLight(); scene.remove(L.group); L.dispose(); pools.clear(); mobs.clear(); for (const m of murals) freeMural(m); for (const d of doors) d.obj && scene.remove(d.obj); if (flames) { scene.remove(flames); flames.geometry.dispose(); } if (overview) { scene.remove(overview); overview = null; } }
     L = nl; txt = t; gmTxt = {}; store.level = key; scene.add(L.group); room = -2; last[0] = 1e9;
-    const J = L.J; doors = J.doors.map(([x, y, z, r, w, t, H, mat, tint]) => ({ x, y, z, r, w, t, H, mat, tint, id: `${Math.round(x)},${Math.round(z)}`, k: 0, open: t === 3 && !!store.seen[key]?.open?.includes(`${Math.round(x)},${Math.round(z)}`) })); murals = J.murals.map((m) => ({ m, mesh: null })); wander = new Wander(L, index.find((l) => l.k === key)?.w || [], key); buildFlames(J.lights); wayOut(); buildCells(); clearSigns(); mapImg = [];
+    const J = L.J; doors = J.doors.map(([x, y, z, r, w, t, H, mat, tint, mat2 = mat, tint2 = tint]) => ({ x, y, z, r, w, t, H, mat, tint, mat2, tint2, id: `${Math.round(x)},${Math.round(z)}`, k: 0, open: t === 3 && !!store.seen[key]?.open?.includes(`${Math.round(x)},${Math.round(z)}`) })); murals = J.murals.map((m) => ({ m, mesh: null })); wander = new Wander(L, index.find((l) => l.k === key)?.w || [], key); buildFlames(J.lights); wayOut(); buildCells(); clearSigns(); mapImg = [];
     if (store.gm) await loadGM();
     const s = spot && L.settle(spot[0], spot[1], spot[2], 40) || L.settle(...entrance(), 60);
     if (s) place(s); god.x = me.x; god.z = me.z; god.y = me.y; ui.level(index.find((l) => l.k === key), store.seen[key]?.rooms?.length || 0); save(); setMode(mode === 'all' ? 'god' : mode);
@@ -49,7 +50,8 @@ function wayOut() {
     for (const d of doors) d.wait = null;
   }
 }
-const see = () => L.J.sky ? (coarse ? 330 : 460) : SEE; // open country is seen from further off
+const air = { d: .011, see: 170 };
+const see = () => L.J.sky ? (coarse ? 330 : 460) : air.see; // open country is seen from further off
 const depth = () => { const d = Math.round(-me.y / 5) * 5; return d > 4 ? `${d} ft below the city` : d < -4 ? `${-d} ft above the city` : 'At city level'; };
 const entrance = () => { if (L.J.sky) { const r = L.rooms.find((q) => q.id === 'AV-1'); return [r.x, r.y, r.z]; } const ups = L.J.links.filter((l) => l.q[1] > l.p[1]); if (ups.length) return ups[0].p; const r = L.rooms[0]; return [r.cx ?? r.x, r.y, r.cz ?? r.z]; };
 function place(s) { me.x = s.x; me.z = s.z; me.y = s.y; me.eye = s.y + EYE; me.p = s.p; me.air = false; me.vy = 0; dodge(); last[0] = 1e9; faceOpen(); }
@@ -62,13 +64,23 @@ function faceOpen() { let b = 0, best = me.yaw; for (let i = 0; i < 16; i++) { c
 const loadGM = async () => { const k = L.key; if (!index[0].text || gmTxt._k === k) return; try { const j = await (await fetch(`data/text/${k}.gm.json`)).json(); if (L.key === k) { gmTxt = j; gmTxt._k = k; } } catch { toast('GM notes are not included in this copy.'); } };
 
 // ---------- lights and flames ----------
-function buildFlames(L_) { const P = [], C = []; for (const l of L_) if (l[5] !== 'glow' && l[5] !== 'magic') { P.push(l[0], l[1] + .25, l[2]); const c = new THREE.Color(l[3]); C.push(c.r, c.g, c.b); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); flames = new THREE.Points(g, new THREE.PointsMaterial({ map: glow, size: 3.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true, fog: true })); flames.frustumCulled = false; scene.add(flames); }
-function lightUp(dt, t) {
-  const near = L.J.lights.map((l) => [(l[0] - me.x) ** 2 + (l[1] - me.y) ** 2 * 4 + (l[2] - me.z) ** 2, l]).filter((a) => a[0] < 130 ** 2).sort((a, b) => a[0] - b[0]).slice(0, spots.length).map((a) => a[1]);
-  for (const s of spots) { const u = s.userData; if (u.src && !near.includes(u.src)) { u.k -= dt * 2.5; if (u.k <= 0) u.src = null; } else if (u.src) u.k = Math.min(1, u.k + dt * 2.5); }
-  for (const l of near) if (!spots.some((s) => s.userData.src === l)) { const s = spots.find((q) => !q.userData.src); if (s) { s.userData.src = l; s.userData.k = .02; s.position.set(l[0], l[1] + .4, l[2]); s.color.set(l[3]); } }
-  spots.forEach((s, i) => { const u = s.userData; s.intensity = u.src ? u.k * u.src[4] * (u.src[5] === 'glow' ? 60 : u.src[5] === 'magic' ? 130 : 120 * (.9 + .1 * Math.sin(t * 9 + i * 2) * Math.sin(t * 5.3 + i))) * store.bright : 0; });
+const shafts = [], beamMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, uCol: { value: new THREE.Color('#ffe9c0') } }, vertexShader: 'varying vec2 vU; varying vec3 vW; varying float vF; void main(){ vU = uv; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vec3 n = normalize(mat3(modelMatrix) * normal); vF = abs(dot(n, normalize(cameraPosition - w.xyz))); gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: 'varying vec2 vU; varying vec3 vW; varying float vF; uniform float uTime; uniform vec3 uCol; void main(){ float s = .75 + .25 * sin(vU.x * 44. + sin(vU.x * 17.) * 3. + uTime * .13); float d = distance(cameraPosition, vW); gl_FragColor = vec4(uCol, vF * vF * s * .16 * smoothstep(0., .25, vU.y) * smoothstep(1., 60., 260. - d) * smoothstep(1., 7., d)); \n#include <colorspace_fragment>\n}' });
+function buildFlames(L_) { // a glow for every lamp; candles are small, spell light sits on the ceiling, daylight falls in a beam
+  const P = [], C = [], S = [], size = { torch: 2.6, brazier: 4.4, candle: 1.1, fire: 5, ember: 4, globe: 3.4, magic: 3.2, panel: 2.2, shaft: 0, glow: 0 };
+  for (const s of shafts.splice(0)) { scene.remove(s); s.geometry.dispose(); }
+  for (const l of L_) { const z = size[l[5]] ?? 3; if (l[5] === 'shaft') { const o = L.settle(l[0], l[1] - 20, l[2], 6), y = o ? o.y : l[1] - 12, h = l[1] + .7 - y, g = new THREE.CylinderGeometry(3, 5.2, h, 20, 1, true), m = new THREE.Mesh(g, beamMat); m.position.set(l[0], y + h / 2, l[2]); m.renderOrder = 4; scene.add(m); shafts.push(m); } if (!z) continue; P.push(l[0], l[1] + (l[5] === 'magic' || l[5] === 'globe' ? 0 : .3), l[2]); const c = new THREE.Color(l[3]); C.push(c.r, c.g, c.b); S.push(z); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('size', new THREE.Float32BufferAttribute(S, 1)); const m = new THREE.PointsMaterial({ map: glow, size: 1, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true, fog: true });
+  m.onBeforeCompile = (s) => { s.uniforms.uTime = U.uTime; s.vertexShader = s.vertexShader.replace('uniform float size;', 'attribute float size; uniform float uTime;').replace('gl_PointSize = size;', 'gl_PointSize = size * (.93 + .07 * sin(uTime * 11. + position.x * 3.1) * sin(uTime * 6.3 + position.z));'); }; flames = new THREE.Points(g, m); flames.frustumCulled = false; scene.add(flames);
 }
+const BURN = { torch: 1, brazier: 1, fire: 1.3, candle: .5, ember: .8, globe: .8, glow: .4, magic: .9, panel: .7, shaft: .6 };
+function lightUp(dt, t) { // the two nearest lamps also shine live, for flicker and for shading on faces
+  const near = L.J.lights.map((l) => [(l[0] - me.x) ** 2 + (l[1] - me.y) ** 2 * 4 + (l[2] - me.z) ** 2, l]).filter((a) => a[0] < 70 ** 2 && L.at(me.p, a[1][0], a[1][2], tmpC)).sort((a, b) => a[0] - b[0]).slice(0, spots.length).map((a) => a[1]);
+  for (const s of spots) { const u = s.userData; if (u.src && !near.includes(u.src)) { u.k -= dt * 2.5; if (u.k <= 0) u.src = null; } else if (u.src) u.k = Math.min(1, u.k + dt * 2.5); }
+  for (const l of near) if (!spots.some((s) => s.userData.src === l)) { const s = spots.find((q) => !q.userData.src); if (s) { s.userData.src = l; s.userData.k = .02; s.position.set(l[0], l[1] + (l[5] === 'magic' ? -1 : .4), l[2]); s.color.set(l[3]); } }
+  spots.forEach((s, i) => { const u = s.userData, k = u.src && u.src[5], live = /torch|brazier|fire|candle|ember/.test(k || ''); s.intensity = u.src ? u.k * u.src[4] * 34 * (BURN[k] || 1) * (live ? .8 + .2 * Math.sin(t * 9 + i * 2) * Math.sin(t * 5.3 + i) : 1) * store.bright : 0; });
+}
+// thin air in great halls, thick dark in tunnels: how far you see follows the height and size of the place
+function breathe(dt) { const o = L.at(me.p, me.x, me.z, tmpC); if (L.J.sky || !o) return; const r = o.room >= 0 ? L.rooms[o.room] : null, big = Math.min(1, Math.max(0, (o.reg[1] - 12) / 45) + (r ? Math.min(.45, r.a / 22000) : 0)), want = .0115 - .0068 * big; air.d += (want - air.d) * Math.min(1, dt * 1.2); air.see = Math.min(330, 1.85 / air.d); scene.fog.density = air.d; }
 
 // ---------- props, murals, doors, creatures ----------
 const mtx = (x, y, z, r, sx, sy = sx, sz = sx, rx = 0, rz = 0) => M4.compose(V3.set(x, y, z), Q4.setFromEuler(E3.set(rx, r, rz)), S3.set(sx, sy, sz));
@@ -78,14 +90,15 @@ function refreshProps(cx, cz, R) {
 const holder = (m) => m.m.k === 'relief' ? 1 : m.m.k === 'mosaic' ? .97 : .94;
 function freeMural(m) { if (m.mesh) { scene.remove(m.mesh); m.mesh.material.map.dispose(); m.mesh.material.dispose(); m.mesh.geometry.dispose(); m.mesh = null; } }
 function refreshMurals(cx, cz, limit) { // painted when you come near, at most one a frame
-  const R = mode === 'walk' ? 85 : 0; let made = 0; for (const a of murals) { const d = Math.hypot(a.m.x - cx, a.m.z - cz); if (a.mesh) { if (d > R + 40) freeMural(a); } else if (d < R && made < limit) { made++; const m = a.m, px = Math.min(40, 512 / Math.max(m.w, m.h) * (m.w > 14 ? 1.7 : 1)), cv = drawMural(m, Math.round(m.w * px), Math.round(m.h * px)), t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const g = new THREE.PlaneGeometry(m.w, m.h); if (m.f) g.rotateX(-Math.PI / 2); a.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: holder(a), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, depthWrite: false })); a.mesh.position.set(m.x, m.y, m.z); a.mesh.rotation.y = m.r; a.mesh.renderOrder = 1; scene.add(a.mesh); } }
+  const R = mode === 'walk' ? 85 : 0; let made = 0; for (const a of murals) { const d = Math.hypot(a.m.x - cx, a.m.z - cz); if (a.mesh) { if (d > R + 40) freeMural(a); } else if (d < R && made < limit) { made++; const m = a.m, px = Math.min(40, 512 / Math.max(m.w, m.h) * (m.w > 14 ? 1.7 : 1)), cv = drawMural(m, Math.round(m.w * px), Math.round(m.h * px)), t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const g = new THREE.PlaneGeometry(m.w, m.h); if (m.f) g.rotateX(-Math.PI / 2); a.mesh = new THREE.Mesh(g, lit(new THREE.MeshLambertMaterial({ map: t, transparent: true, opacity: holder(a), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, depthWrite: false }), 'mural')); a.mesh.position.set(m.x, m.y, m.z); a.mesh.rotation.y = m.r; a.mesh.renderOrder = 1; scene.add(a.mesh); } }
   return made;
 }
 const doorGeo = {}; const doorMat = things[0], H0 = 7.6;
 const wallMats = {};
+// a slab of wall, each side in the finish of the room it faces
+const wallBox = (d, w, H, th, y0) => { const o = new THREE.Group(); for (const s of [1, -1]) { const g = new THREE.BoxGeometry(w, H, th / 2), P = g.attributes.position, N = g.attributes.normal, U_ = g.attributes.uv, n = L.J.mats[s > 0 ? d.mat : d.mat2] || 'ashlar', c = new THREE.Color(`rgb(${((s > 0 ? d.tint : d.tint2) || [150, 140, 120]).join(',')})`); for (let i = 0; i < P.count; i++) U_.setXY(i, (Math.abs(N.getX(i)) > .5 ? P.getZ(i) : P.getX(i)) * 8, (P.getY(i) + H / 2 + y0 + d.y - L.J.elev) * 8); const m = new THREE.Mesh(g, wallMats[n + c.getHexString()] ||= surface(n, { color: c, vertexColors: false }, 'p')); m.position.set(0, y0 + H / 2, s * th / 4); o.add(m); } return o; };
 function secretObj(d) { // a slab in the finish of the wall round it; only the GM sees the mark
-  const o = new THREE.Group(), w = d.w + 1, H = d.H + .3, g = new THREE.BoxGeometry(w, H, 1.6), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, n = L.J.mats[d.mat] || 'ashlar'; for (let i = 0; i < P.count; i++) U.setXY(i, (Math.abs(N.getX(i)) > .5 ? P.getZ(i) : P.getX(i)) * 8, (P.getY(i) + H / 2 + d.y - L.J.elev) * 8);
-  const c = new THREE.Color(`rgb(${(d.tint || [150, 140, 120]).join(',')})`), m = wallMats[n + c.getHexString()] ||= new THREE.MeshLambertMaterial({ map: texture(n), color: c }), leaf = new THREE.Group(), slab = new THREE.Mesh(g, m); slab.position.y = H / 2; leaf.add(slab); d.leaf = [leaf]; o.add(leaf);
+  const o = new THREE.Group(), leaf = new THREE.Group(); leaf.add(wallBox(d, d.w + 1, d.H + .3, 1.6, 0)); d.leaf = [leaf]; o.add(leaf);
   if (store.gm) { const s = sign('S', 'Secret door', '#ffb35c'); s.position.y = 5; s.scale.multiplyScalar(.6); s.material.depthTest = false; o.add(s); } o.position.set(d.x, d.y, d.z); o.rotation.y = d.r; return o;
 }
 // ---------- signposts at stairs and shafts ----------
@@ -98,7 +111,7 @@ function stepSigns() { L.J.links.forEach((l, i) => { const d = Math.hypot(l.p[0]
 function doorObj(d) {
   if (d.t === 3) return secretObj(d);
   const o = new THREE.Group(), w = d.w, top = Math.min(d.t === 1 ? 10 : H0, d.H - .3), th = 1.5, st = ['#8d8474', '#b9bcc4', '#666d58', '#8a8172'][d.t], k = new Kit();
-  if (d.H > top + .2) k.box(st, w + .8, d.H - top + .3, th, 0, top, 0); for (const s of [-1, 1]) k.box(st, .5, top, th + .25, s * (w / 2 + .1), 0, 0); if (d.t !== 3) k.box(st, w + 1.2, .5, th + .3, 0, top - .1, 0); o.add(new THREE.Mesh(k.geo(), doorMat));
+  if (d.H > top + .2) o.add(wallBox(d, w + .8, d.H - top + .3, th, top)); for (const s of [-1, 1]) k.box(st, .5, top, th + .25, s * (w / 2 + .1), 0, 0); if (d.t !== 3) k.box(st, w + 1.2, .5, th + .3, 0, top - .1, 0); o.add(new THREE.Mesh(k.geo(), doorMat));
   const leaves = d.t === 1 ? 2 : 1; d.leaf = [];
   for (let i = 0; i < leaves; i++) { const q = new Kit(), lw = w / leaves; if (d.t === 0) { q.box('#6e4a2a', lw - .1, top - .1, .3, lw / 2, .05, 0); for (let j = 1; j < 5; j++) q.box('#4e3420', .06, top - .1, .34, lw * j / 5, .05, 0); for (const y of [1.2, top - 1.8]) q.box('#4a4c50', lw - .3, .35, .4, lw / 2, y, 0); q.ring('#4a4c50', .3, .07, lw - .6, 3.4, .26, 0, 0, 8); q.ring('#4a4c50', .3, .07, lw - .6, 3.4, -.26, 0, 0, 8); } else if (d.t === 1) { q.box('#9aa0ac', lw, top - .1, .5, lw / 2, .05, 0); q.box('#7f8694', lw * .7, top * .28, .6, lw / 2, top * .1, 0); q.box('#7f8694', lw * .7, top * .28, .6, lw / 2, top * .58, 0); } else q.box(d.t === 3 ? '#8f8674' : '#5c6650', lw - .06, top - .06, .7, lw / 2, .03, 0); const lf = new THREE.Mesh(q.geo(), doorMat), g = new THREE.Group(); g.add(lf); if (i) { g.scale.x = -1; lf.material = doorMat2; } g.position.x = i ? w / 2 : -w / 2; o.add(g); d.leaf.push(g); }
   o.position.set(d.x, d.y, d.z); o.rotation.y = d.r; return o;
@@ -141,7 +154,7 @@ function walk(dt) {
   let f = input.f + (input.keys.has('w') ? 1 : 0) - (input.keys.has('s') ? 1 : 0), s = input.s + (input.keys.has('d') ? 1 : 0) - (input.keys.has('a') ? 1 : 0); if (input.keys.has('q')) me.yaw += dt * 1.9; if (input.keys.has('e')) me.yaw -= dt * 1.9;
   const m = Math.hypot(f, s); app.moving = m > .05; let drop = null;
   if (m > .05) {
-    const o0 = L.at(me.p, me.x, me.z), sp = (input.run || m > .97 && input.touch ? 17 : 10.5) * Math.min(1, m) * (o0 && o0.f & 1 ? .6 : 1), dx = (-Math.sin(me.yaw) * f + Math.cos(me.yaw) * s) / m * sp * dt, dz = (-Math.cos(me.yaw) * f - Math.sin(me.yaw) * s) / m * sp * dt, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .4));
+    const o0 = L.at(me.p, me.x, me.z), sp = (input.run || m > .97 && input.touch ? 15 : 8) * Math.min(1, m) * (o0 && o0.f & 1 ? .6 : 1), dx = (-Math.sin(me.yaw) * f + Math.cos(me.yaw) * s) / m * sp * dt, dz = (-Math.cos(me.yaw) * f - Math.sin(me.yaw) * s) / m * sp * dt, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .4));
     for (let i = 0; i < n; i++) { let x = me.x + dx / n, z = me.z + dz / n; for (const p of solids) { if (TOP[p.t] && me.y > p.y + TOP[p.t] - 1.2) continue; const r = (p.t === 'column' ? (p.s || 1) : SOLID[p.t]) + .75, ex = x - p.x, ez = z - p.z, l = Math.hypot(ex, ez); if (l < r && l > .01 && Math.abs(p.y - me.y) < 5 && Math.hypot(me.x - p.x, me.z - p.z) > l - .001) { x = p.x + ex / l * r; z = p.z + ez / l * r; } }
       let c = can(x, z); if (typeof c === 'object') { me.x = x; me.z = z; if (!me.air) me.y = c.h; continue; } if (typeof c === 'number') drop = [c, x, z]; let ok = false; for (const [X, Z] of Math.abs(dx) > Math.abs(dz) ? [[x, me.z], [me.x, z]] : [[me.x, z], [x, me.z]]) { c = can(X, Z); if (typeof c === 'object') { me.x = X; me.z = Z; if (!me.air) me.y = c.h; ok = true; break; } } if (!ok) break; }
   }
@@ -203,8 +216,8 @@ let overview = null, overKeys = [];
 async function setMode(m) {
   if (!store.gm) m = 'walk'; if (m !== 'walk') clearSigns();
   mode = m; const g = m !== 'walk'; document.body.dataset.mode = m; if (document.pointerLockElement) document.exitPointerLock();
-  if (L) { L.group.visible = m !== 'all'; L.ceil.visible = m === 'walk'; } if (flames) flames.visible = m === 'walk';
-  const sky = !g && L?.J.sky; scene.fog.density = g ? 0 : sky ? .0017 : .011; scene.fog.color.copy(sky ? SKY : FOG); scene.background.copy(sky ? SKY : FOG); lamp.visible = !g; spots.forEach((s) => { s.visible = !g; }); sun.intensity = g ? 3 : sky ? 2.7 : 0; hemi.intensity = g ? 4.6 : 1.05 * store.bright; cam.far = g ? 9000 : sky ? 2600 : 420; cam.near = g ? 2 : sky ? .5 : .25; cam.fov = g ? 45 : 72; cam.updateProjectionMatrix(); last[0] = 1e9;
+  if (L) { L.group.visible = m !== 'all'; L.ceil.visible = m === 'walk'; } if (flames) flames.visible = m === 'walk'; for (const b of shafts) b.visible = m === 'walk';
+  const sky = !g && L?.J.sky; scene.fog.density = g ? 0 : sky ? .0017 : air.d; scene.fog.color.copy(sky ? SKY : FOG); scene.background.copy(sky ? SKY : FOG); lamp.visible = !g; spots.forEach((s) => { s.visible = !g; }); sun.intensity = g ? 3 : sky ? 2.7 : 0; hemi.intensity = g ? 4.6 : 1.05 * store.bright; cam.far = g ? 9000 : sky ? 2600 : 420; cam.near = g ? 2 : sky ? .5 : .25; cam.fov = g ? 45 : view(); cam.updateProjectionMatrix(); last[0] = 1e9;
   if (m === 'god') { god.x = me.x; god.y = me.y; god.z = me.z; god.d = Math.min(god.d, 420); for (const a of murals) freeMural(a); }
   if (m === 'all') { pools.begin(); pools.end(); mobs.begin(); mobs.end(); for (const d of doors) if (d.obj) { scene.remove(d.obj); d.obj = null; } if (!overview) await buildOverview(); const b = new THREE.Box3().setFromObject(overview), c = b.getCenter(new THREE.Vector3()); god.x = c.x; god.y = c.y; god.z = c.z; god.d = b.getSize(V3).length() * (innerWidth < innerHeight ? 1.15 : .75); god.po = 1.05; } else if (overview) overview.visible = false; if (m === 'all' && overview) overview.visible = true; if (m === 'all') { sun.intensity = 1.6; hemi.intensity = 1.5; } ui.mode(m); render(0);
 }
@@ -229,15 +242,16 @@ function drawLabels() {
 
 // ---------- frame ----------
 let clock = 0, acc = 0;
+const view = () => innerWidth < innerHeight ? 82 : 72; // a phone held upright gets a taller view, so walls and vaults tower
 function render(dt, still) {
-  if (!L) return; renderer.info.reset(); clock += dt; const W = innerWidth, H = innerHeight; if (canvas._w !== W || canvas._h !== H) { canvas._w = W; canvas._h = H; renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
+  if (!L) return; renderer.info.reset(); clock += dt; const W = innerWidth, H = innerHeight; if (canvas._w !== W || canvas._h !== H) { canvas._w = W; canvas._h = H; renderer.setSize(W, H, false); cam.aspect = W / H; if (mode === 'walk') cam.fov = view(cam.aspect); cam.updateProjectionMatrix(); }
   wander.step(dt, me.x, me.z);
   if (mode === 'walk') {
     if (Math.hypot(me.x - last[0], me.z - last[1]) > 14) { last = [me.x, me.z]; refreshProps(me.x, me.z, see()); solids = near(L.J.props, 40).filter((p) => SOLID[p.t]); }
-    walk(dt); refreshMurals(me.x, me.z, dt ? 1 : 99); stepDoors(dt, me.x, me.z, 150); drawMobs(clock, me.x, me.z, see() * .8); lightUp(dt || 1, clock); const bob = app.moving ? Math.sin(clock * 9) * .07 : 0;
-    cam.position.set(me.x, me.eye + bob - me.dip, me.z); cam.rotation.set(me.pitch, me.yaw, 0); lamp.position.set(me.x + Math.cos(me.yaw) * 1.1 * hand.side - Math.sin(me.yaw) * .6, me.eye - .2, me.z - Math.sin(me.yaw) * 1.1 * hand.side - Math.cos(me.yaw) * .6); lamp.intensity = 112 * store.bright * (.96 + .04 * Math.sin(clock * 11) * Math.sin(clock * 4.1)); hemi.intensity = (L.J.sky ? 2.1 : 1.05) * store.bright; if (L.J.sky) lamp.intensity = 0;
-    const lit = room >= 0 && L.rooms[room]; if (lit && (lit.lit || lit.glow)) hemi.intensity *= 2.1; flames.material.size = 3 + Math.sin(clock * 13) * .3; acc += dt; if (acc > .2 || !dt) { acc = 0; stepSigns(); explore(); prompt(); drawMap($('mini'), false); }
-  } else { orbit(); if (mode === 'god') { if (last[0] === 1e9 || Math.hypot(god.x - last[0], god.z - last[1]) > 60) { last = [god.x, god.z]; refreshProps(god.x, god.z, coarse ? 260 : 500); } drawMobs(clock, god.x, god.z, coarse ? 260 : 500); stepDoors(dt, god.x, god.z, coarse ? 200 : 400); } }
+    walk(dt); refreshMurals(me.x, me.z, dt ? 1 : 99); stepDoors(dt, me.x, me.z, 150); drawMobs(clock, me.x, me.z, see() * .8); lightUp(dt || 1, clock); const bob = app.moving ? Math.sin(clock * 8.4) * .045 : 0;
+    cam.position.set(me.x, me.eye + bob - me.dip, me.z); cam.rotation.set(me.pitch, me.yaw, 0); lamp.position.set(me.x + Math.cos(me.yaw) * 1.1 * hand.side - Math.sin(me.yaw) * .6, me.eye - .2, me.z - Math.sin(me.yaw) * 1.1 * hand.side - Math.cos(me.yaw) * .6); lamp.intensity = 62 * store.bright * (.96 + .04 * Math.sin(clock * 11) * Math.sin(clock * 4.1)); hemi.intensity = (L.J.sky ? 2.1 : .8 + .7 * (.0115 - air.d) / .0068) * store.bright; if (L.J.sky) lamp.intensity = 0; useLight(L, me.p); breathe(dt || 1); U.uTime.value = clock; U.uBake.value = 1.15 * store.bright; U.uAo.value = 1; U.uLamp.value.copy(lamp.position); U.uLampK.value = L.J.sky ? 0 : 1.4 * store.bright;
+    acc += dt; if (acc > .2 || !dt) { acc = 0; stepSigns(); explore(); prompt(); drawMap($('mini'), false); }
+  } else { U.uBake.value = U.uAo.value = U.uLampK.value = 0; orbit(); if (mode === 'god') { if (last[0] === 1e9 || Math.hypot(god.x - last[0], god.z - last[1]) > 60) { last = [god.x, god.z]; refreshProps(god.x, god.z, coarse ? 260 : 500); } drawMobs(clock, god.x, god.z, coarse ? 260 : 500); stepDoors(dt, god.x, god.z, coarse ? 200 : 400); } }
   if (still) return; renderer.render(scene, cam); if (mode === 'walk' && !L.J.sky) hand.draw(renderer, cam.aspect, dt, clock, me, app.moving, store.bright); if (mode !== 'walk') drawLabels();
 }
 function orbit() { god.po = Math.min(1.5, Math.max(.08, god.po)); god.d = Math.min(8000, Math.max(25, god.d)); const s = Math.sin(god.po); cam.position.set(god.x + Math.sin(god.az) * s * god.d, god.y + Math.cos(god.po) * god.d, god.z + Math.cos(god.az) * s * god.d); cam.lookAt(god.x, god.y, god.z); }
