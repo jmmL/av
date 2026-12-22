@@ -21,7 +21,10 @@ Player mode shows only what you have found. GM mode adds a god view, the whole m
 
 - `index.html`, `app.js`, `style.css`: the built page.
 - `data/`: one compressed file per level, with shapes, furniture and creatures. Creature labels and room summaries are our own words.
-- `tex/`: generated textures.
+- `tex/`: generated textures, as KTX2 for the graphics chip with JPEG fallbacks.
+- `basis/`: the Basis Universal transcoder that unpacks KTX2, copied from three.js (Apache 2.0).
 - `source/`: the page's JavaScript. Run `npm install` and `npm run build` in that folder to rebuild `app.js`.
 
-Built with [three.js](https://threejs.org) (MIT licence).
+Built with [three.js](https://threejs.org) and [meshoptimizer](https://github.com/zeux/meshoptimizer) (both MIT licence).
+
+Settings has a Graphics choice. Automatic follows the frame rate of the device.

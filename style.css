@@ -23,3 +23,5 @@ aside{background:#15100c!important;position:fixed;z-index:5;inset:max(8px,env(sa
 body[data-role=player] :is(#bGod,#bAll,.gmo){display:none!important}
 #banner{ width: max-content; max-width: 86vw;position:fixed;left:50%;top:max(24%,150px);transform:translateX(-50%);z-index:3;display:grid;gap:3px;padding:10px 26px;max-width:88vw;text-align:center;text-shadow:0 1px 8px #000,0 0 3px #000;background:radial-gradient(closest-side,#0a0807b0,#0a080700)}#bnA{font:600 25px/1.2 var(--serif);text-wrap:balance;color:#fff0cc}#bnB{font-size:13px;color:#dccda8}#banner.go_{animation:bn .5s ease-out}@keyframes bn{from{opacity:0;transform:translate(-50%,8px)}}@media(prefers-reduced-motion:reduce){#banner.go_{animation:none}}
 @media(max-height:480px){#banner{ width: max-content; max-width: 86vw;top:60px}}
+
+select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:42px;padding:0 10px}

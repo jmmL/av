@@ -1,17 +1,29 @@
 // Loads one level file and answers questions about it: floor height, region, room, walkability.
 import * as THREE from 'three';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { lit } from './light.js';
 const TILE = { ashlar: 8, plaster: 11, granite: 8, pebble: 7, octa: 8, rock: 17, flag: 12, tile: 8, dirt: 13, relief: 9, wood: 7, water: 20, slime: 9, grass: 14, cobble: 11, slab: 11 };
 const CHUNK = 80, texCache = {};
 const loader = new THREE.TextureLoader();
+// GPU-compressed copies take about a quarter of the memory or less. Where they cannot be used (the one-file copy, an old browser) the JPEGs load instead.
+let ktx = null, aniso = 8;
+export function initTextures(renderer) { if (!window.FILES) try { ktx = new KTX2Loader().setTranscoderPath(new URL('basis/', document.baseURI).href).detectSupport(renderer); } catch (e) { console.warn(e); } }
+export function setAniso(n) { aniso = n; for (const t of Object.values(texCache)) if (t.anisotropy !== n) { t.anisotropy = n; if (t.version) t.needsUpdate = true; } }
+function dress(t, name, relief) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = relief ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = aniso; t.repeat.setScalar(1 / 8 / TILE[name]); return t; }
+async function loadTextures(names) {
+  if (!ktx) return; await Promise.all(names.flatMap((n) => ['', '_n'].map(async (relief) => { const f = n + relief; if (texCache[f]) return; try { texCache[f] = dress(await ktx.loadAsync(`tex/${f}.ktx2`), n, relief); } catch (e) { console.warn('compressed texture unavailable', f, e); } })));
+}
 export function texture(name, relief = '') {
-  const f = name + relief; if (!texCache[f]) { const t = texCache[f] = loader.load(window.FILES ? `data:image/jpeg;base64,${window.FILES[`tex/${f}.jpg`]}` : `tex/${f}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (!relief) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.repeat.setScalar(1 / 8 / TILE[name]); }
+  const f = name + relief; if (!texCache[f]) { const t = texCache[f] = loader.load(window.FILES ? `data:image/jpeg;base64,${window.FILES[`tex/${f}.jpg`]}` : `tex/${f}.jpg`); dress(t, name, relief); }
   return texCache[f];
 }
 export async function fetchLevel(key) {
   const r = await fetch(`data/${key}.bin`); if (!r.ok) throw new Error(`Level ${key} did not load (${r.status})`);
   let buf = await r.arrayBuffer(); const b = new Uint8Array(buf);
   if (b[0] === 0x1f && b[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); // some servers unpack it on the way
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, new DataView(buf).getUint32(0, true))));
+  const used = new Set([...Object.values(head.mesh).flatMap((m) => m.g.map((g) => g[0])), ...head.doors.flatMap((d) => [d[7], d[9] ?? d[7]])]);
+  await loadTextures([...used].map((i) => head.mats[i]).filter(Boolean));
   return new Level(buf);
 }
 const LUT = new Uint16Array(256).map((_, i) => { const s = i / 255; return Math.round((s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4) * 65535); });
