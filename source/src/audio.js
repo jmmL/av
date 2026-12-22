@@ -35,6 +35,13 @@ export class Sound {
     for (const d of this.decks) if (!d.primed && !d.name) { d.el.src = SILENCE; d.el.play().then(() => { d.primed = true; }).catch(() => {}); }
     if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume();
   }
+  // the small noises of a thrown torch: the swish, the knock, and the hiss when it goes out
+  knock(kind, dist) {
+    if (!this.ctx || !(this.store.sfx > 0) || dist > 140) return; const c = this.ctx, t = c.currentTime, len = { throw: .28, thud: .16, hiss: .7 }[kind];
+    if (!this.grit) { this.grit = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = this.grit.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.grit; f.type = kind === 'thud' ? 'lowpass' : 'bandpass'; f.frequency.setValueAtTime({ throw: 420, thud: 240, hiss: 4200 }[kind], t); if (kind === 'throw') f.frequency.exponentialRampToValueAtTime(1400, t + len);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime({ throw: .25, thud: .9, hiss: .22 }[kind] / (1 + dist / 40), t + (kind === 'throw' ? .1 : .012)); g.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(f); f.connect(g); g.connect(this.fx); s.start(t); s.stop(t + len);
+  }
   levels() { if (!this.ctx) return; const t = this.ctx.currentTime; this.music.gain.setTargetAtTime(this.store.music ** 2 * 1.1, t, .1); this.fx.gain.setTargetAtTime(this.store.sfx ** 2 * 1.6, t, .1); if (!(this.store.music > 0)) { for (const d of this.decks) d.el.pause(); this.now = null; } }
   load(name) {
     let b = this.buf.get(name);

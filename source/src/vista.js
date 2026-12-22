@@ -1,6 +1,7 @@
 // Open country: the sky over every outdoor level, and the sight that greets an arrival in the valley (cliff, falls, colossi, trees).
 // Daylight only. The sun's shadows were worked out beforehand (src/valley.py); nothing here is a lamp in the game's sense.
 import * as THREE from 'three';
+import { U } from './light.js';
 
 export const HORIZON = new THREE.Color('#a9a6ad'); // replaced by what the sky picture shows at its edge
 export const SUN = new THREE.Vector3(-.70, .44, .56).normalize();
@@ -9,7 +10,7 @@ const tex = (name, srgb = true, onload) => cache[name] ||= (() => { const t = lo
 
 // shared by everything seen out here
 const V = { uTime: { value: 0 }, uHaze: { value: 1 }, uFog: { value: HORIZON }, uSun: { value: SUN }, uFalls: { value: new THREE.Vector3(1e9, 0, 0) },
-  uDay: { value: 1 }, uDusk: { value: 0 }, uSunC: { value: new THREE.Color() }, uAmbK: { value: new THREE.Color() }, uTint: { value: new THREE.Color() }, uLamp: { value: new THREE.Vector3() }, uLampK: { value: 0 }, uLate: { value: 0 }, uPool: { value: new THREE.Vector4(1e9, 0, 1, 0) } };
+  uDay: { value: 1 }, uDusk: { value: 0 }, uSunC: { value: new THREE.Color() }, uAmbK: { value: new THREE.Color() }, uTint: { value: new THREE.Color() }, uLamp: { value: new THREE.Vector3() }, uLampK: { value: 0 }, uLate: { value: 0 }, uPool: { value: new THREE.Vector4(1e9, 0, 1, 0) }, uTorch: U.uTorch };
 
 // ---------- day and night ----------
 const noon = HORIZON.clone(), NIGHT = new THREE.Color().setRGB(.012, .018, .038, THREE.LinearSRGBColorSpace), DUSK = new THREE.Color().setRGB(.55, .25, .12, THREE.LinearSRGBColorSpace);
@@ -48,7 +49,7 @@ void main(){ vec3 d = normalize(vD); float u = fract(atan(d.z, d.x) / 6.2831853 
 export function tickSky(t, haze) { V.uTime.value = t; V.uHaze.value = haze; }
 
 // ---------- the look of things out of doors ----------
-const HEAD = `uniform vec3 uFog, uSun, uFalls, uSunC, uAmbK, uTint, uLamp; uniform float uTime, uHaze, uDay, uLampK, uLate; uniform vec4 uPool; varying vec3 vW, vN, vC, vL;`;
+const HEAD = `uniform vec3 uFog, uSun, uFalls, uSunC, uAmbK, uTint, uLamp; uniform float uTime, uHaze, uDay, uLampK, uLate; uniform vec4 uPool, uTorch[3]; varying vec3 vW, vN, vC, vL;`;
 const VERT = `${HEAD}
 attribute vec3 lit; attribute vec3 tint;
 void main(){
@@ -62,10 +63,11 @@ void main(){
 const LIGHT = `
   float sun = max(dot(n, uSun), 0.) * vL.x; vec3 amb = mix(vec3(.30, .24, .17), vec3(.46, .55, .76), n.y * .5 + .5) * vL.y;
   vec3 lp = uLamp - vW; float ld = length(lp), lamp = uLampK * smoothstep(60., 30., ld) * (.3 + .7 * max(dot(n, lp / max(ld, .1)), 0.)) * 3.2 / (1. + ld * ld * .006);
+  vec3 torch = vec3(0.); for (int i = 0; i < 3; i++) { vec4 T = uTorch[i]; if (T.w <= 0.) continue; vec3 v = T.xyz - vW; float d = length(v), win = max(0., 1. - pow(d / 45., 4.)); torch += vec3(1., .6, .28) * T.w * win * win * max(dot(n, v / max(d, .1)), 0.) / max(1.5, d) * .1; }
   // the afternoon sun is low and warm; wet stone is darker and shines
   vec3 sunC = uSunC * mix(vec3(1.), vec3(1.18, .93, .68), uLate * uDay); float wet = vL.z; alb *= 1. - .30 * wet;
   vec3 eye = normalize(cameraPosition - vW); float glint = pow(max(dot(reflect(-eye, n), uSun), 0.), 18.) * vL.x, sheen = pow(1. - max(dot(n, eye), 0.), 3.);
-  gl_FragColor = vec4(alb * (sunC * sun + amb * uAmbK + vec3(1., .66, .36) * lamp) + wet * (sunC * glint * .16 + uFog * sheen * .10 * vL.y), 1.);
+  gl_FragColor = vec4(alb * (sunC * sun + amb * uAmbK + vec3(1., .66, .36) * lamp + torch) + wet * (sunC * glint * .16 + uFog * sheen * .10 * vL.y), 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>`;
 const HAZE = `

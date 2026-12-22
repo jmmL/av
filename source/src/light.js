@@ -2,7 +2,9 @@
 // Every surface reads it, shades itself by the side the light comes from, and darkens in corners and under furniture.
 import * as THREE from 'three';
 const blank = (d, type = THREE.UnsignedByteType) => { const t = new THREE.DataTexture(d, 1, 1, THREE.RGBAFormat, type); t.needsUpdate = true; return t; };
-export const U = { uLm: { value: blank(new Uint8Array([0, 0, 0, 255])) }, uInfo: { value: blank(new Uint16Array(4), THREE.HalfFloatType) }, uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uCell: { value: new THREE.Vector2(1, 1) }, uBake: { value: 0 }, uAo: { value: 0 }, uLamp: { value: new THREE.Vector3() }, uLampK: { value: 0 }, uTime: { value: 0 }, uRelief: { value: 1 } };
+export const U = { uLm: { value: blank(new Uint8Array([0, 0, 0, 255])) }, uInfo: { value: blank(new Uint16Array(4), THREE.HalfFloatType) }, uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uCell: { value: new THREE.Vector2(1, 1) }, uBake: { value: 0 }, uAo: { value: 0 }, uLamp: { value: new THREE.Vector3() }, uLampK: { value: 0 }, uTime: { value: 0 }, uRelief: { value: 1 },
+  // thrown torches: where each is and how bright, and the shut doors near them (end to end, x z x z)
+  uTorch: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uShut: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) } };
 const GROUND = { column: 1.1, statue: 1.7, altar: 2.6, sarcophagus: 2.5, throne: 1.9, table: 2, bookcase: 1.6, cabinet: 1.4, machine: 2, tank: 1.8, forge: 2.2, brazier: .8, pedestal: 1.1, basin: 1.5, barrel: 1, crate: 1.4, well: 2.6, fountain: 3.6, obelisk: 1.6, cauldron: 1.3, chest: 1.3, bed: 2, tree: 1.2, rubble: 1.4 };
 // one piece of a level: colour of the light with the distance to the nearest wall, and a coarser picture of floor, lamp height and ceiling
 function make(L, p) {
@@ -30,6 +32,24 @@ export function dropLight() { for (const o of have) { o.lm.dispose(); o.info.dis
 const HEAD = `
 uniform sampler2D uLm, uInfo; uniform vec4 uRect; uniform vec2 uCell; uniform float uBake, uAo, uLampK, uTime, uRelief; uniform vec3 uLamp; varying vec3 vWp;
 float gPolish = 0.;
+uniform vec4 uTorch[3], uShut[4];
+// does the light of a torch reach here? walk toward it across the map's distance to walls, so that walls throw shadows
+float torchSees(vec2 a, vec2 b) {
+  vec2 d = b - a; float len = length(d); if (len < 1.5) return 1.;
+  for (int i = 0; i < 4; i++) { vec4 s = uShut[i]; if (s == vec4(0.)) break; vec2 e = s.zw - s.xy, f = s.xy - a; float den = d.x * e.y - d.y * e.x; if (abs(den) < 1e-4) continue; float t = (f.x * e.y - f.y * e.x) / den, u = (f.x * d.y - f.y * d.x) / den; if (t > 0. && t < 1. && u >= 0. && u <= 1.) return 0.; }
+  d /= len; float t = .7;
+  for (int i = 0; i < 24; i++) { if (t >= len - 1.) return 1.; vec2 q = (a + d * t - uRect.xy) / uRect.zw; if (min(q.x, q.y) < 0. || max(q.x, q.y) > 1.) return 1.; float w = texture2D(uLm, q).a * 6.07; if (w < .2) return 0.; t += max(w, .8); }
+  return 1.;
+}
+vec3 torchLight(vec3 n) {
+  vec3 sum = vec3(0.);
+  for (int i = 0; i < 3; i++) {
+    vec4 T = uTorch[i]; if (T.w <= 0.) continue; vec3 v = T.xyz - vWp; float d = length(v); if (d > 45.) continue;
+    float nl = max(dot(n, v / max(d, .1)) * .75 + .25, 0.); float win = 1. - pow(d / 45., 4.); if (nl <= 0.) continue;
+    sum += vec3(1., .6, .28) * T.w * nl * win * win / max(1.5, pow(d, 1.05)) * torchSees(vWp.xz + n.xz * 1.1, T.xz);
+  }
+  return sum;
+}
 vec3 bakedLight(vec3 n, vec3 v, float polish, out float ao, out vec3 spec) {
   vec2 q = (vWp.xz + n.xz * 1. - uRect.xy) / uRect.zw; ao = 1.; spec = vec3(0.); if (min(q.x, q.y) < 0. || max(q.x, q.y) > 1.) return vec3(0.);
   vec4 a = texture2D(uLm, q), inf = texture2D(uInfo, q / uCell); vec3 l = a.rgb * a.rgb * 4.; float wall = texture2D(uLm, (vWp.xz + n.xz * 2. - uRect.xy) / uRect.zw).a * 6.07; float h = vWp.y - inf.r, top = inf.b - vWp.y;
@@ -47,7 +67,7 @@ export function lit(m, key, extra) {
     before?.call(m, s, r); Object.assign(s.uniforms, U); extra?.(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 w_ = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nw_ = instanceMatrix * w_;\n#endif\nvWp = (modelMatrix * w_).xyz; }');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${HEAD}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-{ float ao; vec3 sp; vec3 wn = inverseTransformDirection(normal, viewMatrix), wv = normalize(cameraPosition - vWp); vec3 b = bakedLight(wn, wv, gPolish, ao, sp); reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= mix(1., ao, .55); reflectedLight.directDiffuse += (b * ao * diffuseColor.rgb + sp * ao * (.35 + .65 * diffuseColor.rgb)) * uBake; }`);
+{ float ao; vec3 sp; vec3 wn = inverseTransformDirection(normal, viewMatrix), wv = normalize(cameraPosition - vWp); vec3 b = bakedLight(wn, wv, gPolish, ao, sp); reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= mix(1., ao, .55); reflectedLight.directDiffuse += (b * ao * diffuseColor.rgb + sp * ao * (.35 + .65 * diffuseColor.rgb)) * uBake; reflectedLight.directDiffuse += torchLight(wn) * diffuseColor.rgb * mix(1., ao, .6) * .32; }`);
   };
   m.customProgramCacheKey = () => 'av-lit-' + key; return m;
 }

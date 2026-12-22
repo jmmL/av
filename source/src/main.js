@@ -28,6 +28,8 @@ import { buildVista, sky as skyDome, tickSky, daylight, lantern as vistaLamp, HO
 import { Clock } from './daynight.js';
 import { makeDragon } from './craas.js';
 import { Climb, wayKind } from './climb.js';
+import { Compass } from './compass.js';
+import { Torches } from './torch.js';
 
 const REACH = 60; // feet the lantern's light travels
 const EYE = 5.1, RAD = .95, STEP = 3.1, coarse = matchMedia('(pointer: coarse)').matches;
@@ -44,6 +46,8 @@ const spots = Array.from({ length: 2 }, () => { const l = new THREE.PointLight('
 const things = finishes(), builder = new Builder(coarse ? 1.5e6 : 4e6), pools = new Pools(scene, things, builder, 'p:'), mobs = new Pools(scene, things, builder, 'm:'), M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E3 = new THREE.Euler(0, 0, 0, 'YXZ');
 const glow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, 'rgba(255,225,170,.75)'); r.addColorStop(.5, 'rgba(255,170,90,.2)'); r.addColorStop(1, 'rgba(255,140,60,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const hand = new Lantern(glow, coarse);
+const torches = new Torches(scene, glow, sound), compass = new Compass($('compass'));
+torches.onOut = () => toast('The torch went out');
 const scans = new Scans(scene); scans.load().then(() => { last[0] = 1e9; });
 const people = new People(scene); people.ready = () => { last[0] = 1e9; };
 const shade = new Shadows(scene); let Q = null;
@@ -52,14 +56,14 @@ const meter = new Meter($('fps'), renderer.info);
 const quality = new Quality(store.quality, coarse, (q) => { Q = q; renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); renderer.setSize(innerWidth, innerHeight, false); U.uRelief.value = q.relief; setAniso(q.aniso); });
 const me = { x: 0, y: 0, z: 0, p: null, yaw: 0, pitch: 0, eye: 0 }, god = { x: 0, y: 0, z: 0, d: 260, az: .5, po: .85 };
 let L = null, index = [], mode = 'walk', wander = null, room = -2, doors = [], flames = null, murals = [], cells = null, mapImg = [], busy = false, txt = {}, gmTxt = {}, last = [1e9, 0, 0, ''], act = null;
-const app = window.app = { clock: clk, get dragon() { return dragon; }, get climbing() { return climb; }, people, scans, me, god, store, quality, sound, places: PLACES, get Q() { return Q; }, get L() { return L; }, get mode() { return mode; }, get wander() { return wander; } };
+const app = window.app = { clock: clk, get dragon() { return dragon; }, get climbing() { return climb; }, people, scans, torches, compass, me, god, store, quality, sound, places: PLACES, get Q() { return Q; }, get L() { return L; }, get mode() { return mode; }, get wander() { return wander; } };
 
 // ---------- level ----------
 async function openLevel(key, spot) {
   if (busy) return; endClimb(); busy = true; quality.rest(3); ui.loading(index.find((l) => l.k === key)?.n || key);
   try {
     const [nl, t] = await Promise.all([fetchLevel(key), index[0].text ? fetch(`data/text/${key}.json`).then((r) => r.ok ? r.json() : {}).catch(() => ({})) : {}]);
-    if (L) { dropLight(); scene.remove(L.group); L.dispose(); pools.clear(); mobs.clear(); scans.clear(); people.clear(); builder.drop(); builder.trim(); for (const m of murals) freeMural(m); for (const d of doors) d.obj && scene.remove(d.obj); if (flames) { scene.remove(flames); flames.geometry.dispose(); } if (overview) { scene.remove(overview); overview = null; } }
+    if (L) { dropLight(); scene.remove(L.group); L.dispose(); pools.clear(); mobs.clear(); scans.clear(); people.clear(); torches.clear(); builder.drop(); builder.trim(); for (const m of murals) freeMural(m); for (const d of doors) d.obj && scene.remove(d.obj); if (flames) { scene.remove(flames); flames.geometry.dispose(); } if (overview) { scene.remove(overview); overview = null; } }
     L = nl; txt = t; gmTxt = {}; store.level = key; if (L.J.chasm) L.group.add(L.chasm = buildChasm(L)); if (key === 'EX') try { L.group.add(L.vista = await buildVista(quality.name === 'low')); } catch (e) { console.error(e); toast('The view did not load. Check your connection and try again.'); } scene.add(L.group); room = -2; last[0] = 1e9; if (dragon) { dragon.removeFromParent(); dragon = null; } if (key === 'AV') scene.add(dragon = makeDragon()); indoors = 0; dim = clk.covered;
     const J = L.J; doors = J.doors.map(([x, y, z, r, w, t, H, mat, tint, mat2 = mat, tint2 = tint]) => ({ x, y, z, r, w, t, H, mat, tint, mat2, tint2, id: `${Math.round(x)},${Math.round(z)}`, k: 0, open: t === 3 && !!store.seen[key]?.open?.includes(`${Math.round(x)},${Math.round(z)}`) })); murals = J.murals.map((m) => ({ m, mesh: null })); const solid = J.props.filter((p) => SOLID[p.t]).map((p) => [p.x, p.z, p.t === 'column' ? (p.s || 1) : (p.rad || SOLID[p.t])]); L.space = settleStanding(L, solid); const li = index.find((l) => l.k === key), at = spot || entrance(); wander = new Wander(L, li?.w || [], key, L.space.caps, li?.enc, clk.night, [at[0], at[2]]); buildFlames(lamps()); ways = doors.some((d) => d.t === 3) ? wayOut() : null; buildCells(); clearSigns(); mapImg = [];
     if (store.gm) await loadGM();
@@ -80,7 +84,7 @@ function* wayOut() { // worked out a little each frame: it takes a while on a bi
   for (const l of L_.J.links) {
     if (L !== L_) return;
     const s = L.settle(l.p[0], l.p[1], l.p[2], 40); if (!s) continue; const G = 1.5, seen = new Set(), key = (i, j) => i * 100003 + j; let todo = [[s.x, s.z, s.y]], shut = new Set(), n = 0; seen.add(key(Math.round(s.x / G), Math.round(s.z / G)));
-    while (n < 4000) { if (!todo.length) { const d = [...shut].find((q) => !q.inner); if (!d) break; d.inner = true; shut.delete(d); todo = d.wait; }
+    while (n < 4000) { if (!todo.length) { const d = [...shut].find((q) => !q.inner); if (!d) break; d.inner = true; l.hid = true; shut.delete(d); todo = d.wait; }
       const [x, z, h] = todo.pop(); if (++n % 100 === 0) { yield; if (L !== L_) return; } for (const [a, b] of [[G, 0], [-G, 0], [0, G], [0, -G]]) { const X = x + a, Z = z + b, k = key(Math.round(X / G), Math.round(Z / G)); if (seen.has(k)) continue; const o = L.at(s.p, X, Z, tmpC); if (!o || Math.abs(o.h - h) > (o.f & 4 ? 13 : STEP)) continue; seen.add(k); const H = o.h, d = doors.find((q) => q.t === 3 && !q.inner && !q.open && Math.abs(q.y - H) < 6 && Math.abs((X - q.x) * Math.cos(q.r) - (Z - q.z) * Math.sin(q.r)) < q.w / 2 + 1.2 && Math.abs((X - q.x) * Math.sin(q.r) + (Z - q.z) * Math.cos(q.r)) < 1.6); if (d) { shut.add(d); (d.wait ||= []).push([X, Z, H]); } else todo.push([X, Z, H]); } }
     for (const d of doors_) d.wait = null;
   }
@@ -287,6 +291,7 @@ function drawMap(cv, big) {
   if (big) { const hits = app.mapHits = []; g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center'; g.font = `600 ${Math.max(11, Math.min(20, z * 4.4))}px Georgia,serif`; for (const r of L.rooms) { if (L.pieces[r.p] !== p || !((store.gm && store.fullmap) || seen.has(r.id))) continue; const x = W / 2 + ((r.cx ?? r.x) - p.x - cx) * z, y = H / 2 + ((r.cz ?? r.z) - p.z - cz) * z; if (x < 0 || y < 0 || x > W || y > H) continue; g.lineWidth = 3; g.strokeStyle = 'rgba(240,228,196,.9)'; const t = r.id.replace(/^.*-/, ''), h = Math.max(11, Math.min(20, z * 4.4)), w = g.measureText(t).width / 2 + 2; if (hits.some((q) => Math.abs(q[0] - x) < q[3] + w && Math.abs(q[1] - y) < h)) continue; hits.push([x, y, r, w]); g.strokeText(t, x, y); g.fillStyle = '#5a1f16'; g.fillText(t, x, y); } for (const l of L.J.links) { const x = W / 2 + (l.p[0] - p.x - cx) * z, y = H / 2 + (l.p[2] - p.z - cz) * z; if (!(store.gm && store.fullmap) && !cells.has(`${pi}.${Math.floor((l.p[0] - p.x) / fc)}.${Math.floor((l.p[2] - p.z) / fc)}`)) continue; g.fillStyle = '#b8641e'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); } }
   if (big && store.gm) { g.setTransform(1, 0, 0, 1, 0, 0); g.font = '700 14px Georgia,serif'; g.textAlign = 'center'; for (const d of doors) if (d.t === 3) { const x = W / 2 + (d.x - p.x - cx) * z, y = H / 2 + (d.z - p.z - cz) * z; g.fillStyle = '#7a1fa0'; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillText('S', x, y + 5); } }
   g.setTransform(1, 0, 0, 1, W / 2 + (me.x - p.x - cx) * z, H / 2 + (me.z - p.z - cz) * z); g.rotate(-me.yaw); const a = big ? 1.5 : W / 240; g.scale(a, a); g.fillStyle = '#c8321e'; g.strokeStyle = '#fff4d8'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -8); g.lineTo(6, 7); g.lineTo(0, 3.5); g.lineTo(-6, 7); g.closePath(); g.fill(); g.stroke();
+  if (!big) { g.setTransform(W / 240, 0, 0, W / 240, 0, 0); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(17,13,10,.85)'; g.strokeStyle = '#a08054'; g.lineWidth = 2; g.beginPath(); g.arc(120, 22, 18, 0, 7); g.fill(); g.stroke(); g.font = '700 26px Georgia,serif'; g.fillStyle = '#ff8a5c'; g.fillText('N', 120, 23.5); g.fillStyle = 'rgba(234,223,198,.75)'; g.fillRect(219, 118, 15, 4); g.fillRect(118, 219, 4, 15); g.fillRect(6, 118, 15, 4); g.textBaseline = 'alphabetic'; }
 }
 
 // open the map showing all that has been found, centred on it
@@ -304,12 +309,38 @@ app.mapTap = (x, y, k) => {
   const r = q[1], s = L.settle(r.cx ?? r.x, r.y, r.cz ?? r.z, 25); if (!s) return; app.pick = { x: s.x, y: s.y, z: s.z }; ui.closeMenus(); ui.card(shown(r), txt[r.id] || describe(L.rooms.indexOf(r)), store.gm ? gmTxt[r.id] : null, false, true);
 };
 
+// ---------- compass and torches ----------
+// What the compass shows. A player sees the famous places already found, stairs and ways out already found, and those close by.
+// The GM sees every one of them, and the secret doors.
+function sights() {
+  const out = [], gm = store.gm, s = store.seen[L.key], fc = FC(), sky = L.J.sky, dist = (x, z) => Math.hypot(x - me.x, z - me.z);
+  const found = L._places ||= PLACES.filter((q) => q.k === L.key).map((q) => { const at = L.settle(q.at[0], q.at[1], q.at[2], 40); return { q, at, x: q.look ? q.look[0] : q.at[0] - Math.sin(q.yaw) * 25, z: q.look ? q.look[1] : q.at[2] - Math.cos(q.yaw) * 25 }; });
+  for (const { q, at, x, z } of found) { if (!gm) { if (!at) continue; const o = L.at(at.p, at.x, at.z, tmpC), r = o && o.room >= 0 ? L.rooms[o.room] : null; if (r ? !s.rooms.includes(r.id) : !cells.has(`${L.pieces.indexOf(at.p)}.${Math.floor((at.x - at.p.x) / fc)}.${Math.floor((at.z - at.p.z) / fc)}`)) continue; } out.push({ type: 'place', name: q.n, x, z }); }
+  const way = (x, z, y, to, text) => { const up = to > y + 5, dn = to < y - 5, high = y - me.y; if (!out.some((q) => q.name.startsWith(text) && Math.hypot(q.x - x, q.z - z) < 12)) out.push({ type: up ? 'up' : dn ? 'down' : 'level', name: `${text}${Math.abs(high) > 20 ? high > 0 ? ' (above)' : ' (below)' : ''}`, x, z }); };
+  for (const l of L.J.links) {
+    const near = dist(l.p[0], l.p[2]) < (sky ? 250 : 100) && Math.abs(l.p[1] - me.y) < 25; // l.hid: it opens only through a secret door, so being near it gives nothing away
+    if (!gm && !(near && !l.hid && !ways) && !s.stairs?.some((q) => q.p[0] === l.p[0] && q.p[2] === l.p[2])) continue;
+    const t = l.to === L.key ? null : index.find((q) => q.k === l.to), up = l.q[1] > l.p[1] + 5, dn = l.q[1] < l.p[1] - 5;
+    way(l.p[0], l.p[2], l.p[1], l.q[1], `${up ? 'Up' : dn ? 'Down' : 'On'} to ${t ? short(t) : l.n}`);
+  }
+  for (const h of hatches()) if (h.p === me.p && (gm || dist(h.x, h.z) < 60 && !ways)) way(h.x, h.z, me.y, h.to[1], gm ? h.text : h.text.replace(/ to .*/, ''));
+  if (gm) for (const d of doors) if (d.t === 3) out.push({ type: 'secret', name: 'Secret door', x: d.x, z: d.z });
+  return out;
+}
+// what a flying torch can knock into near it: [x, z, radius, floor, top]
+function inTheWay(t) {
+  const out = []; for (const p of L.J.props) { if (!SOLID[p.t] || Math.abs(p.x - t.x) > 12 || Math.abs(p.z - t.z) > 12) continue; const r = p.t === 'column' ? (p.s || 1) : (p.rad || SOLID[p.t]); out.push([p.x, p.z, r, p.y, p.y + (TOP[p.t] || (p.t === 'column' || p.t === 'statue' || p.t === 'obelisk' ? 200 : p.t === 'tree' ? 14 : 6)), !!TOP[p.t]]); }
+  for (const p of L.J.npcs) if (!p[8] && Math.abs(p[0] - t.x) < 12 && Math.abs(p[2] - t.z) < 12) out.push([p[0], p[2], 1.1 * p[5], p[1], p[1] + 5 * p[5]]);
+  return out;
+}
+app.throwTorch = () => { if (mode === 'walk' && !climb && !busy && L) torches.throw(L, me); };
+
 // ---------- god mode ----------
 let overview = null, overKeys = [];
 async function setMode(m) {
   if (m !== 'walk') endClimb(); hemi.color.copy(DAY_SKY); hemi.groundColor.set('#5a4632'); sun.color.copy(DAY_SUN);
   if (!store.gm) m = 'walk'; if (m !== 'walk') clearSigns();
-  mode = m; const g = m !== 'walk'; if (dragon) dragon.visible = m !== 'all'; document.body.dataset.mode = m; if (!g) for (const e of pool) e.hidden = true; else if (!store.godHint) { store.godHint = 1; save(); toast(coarse ? 'Drag to move. Pinch to zoom or turn. Tap a room to see it.' : 'Drag or W A S D to move, right-drag to turn, scroll to zoom. Click a room to see it.'); } if (document.pointerLockElement) document.exitPointerLock();
+  mode = m; const g = m !== 'walk'; torches.group.visible = !g; if (g) torches.light(null, [], null); if (dragon) dragon.visible = m !== 'all'; document.body.dataset.mode = m; if (!g) for (const e of pool) e.hidden = true; else if (!store.godHint) { store.godHint = 1; save(); toast(coarse ? 'Drag to move. Pinch to zoom or turn. Tap a room to see it.' : 'Drag or W A S D to move, right-drag to turn, scroll to zoom. Click a room to see it.'); } if (document.pointerLockElement) document.exitPointerLock();
   if (L) { L.group.visible = m !== 'all'; L.ceil.visible = m === 'walk'; } if (flames) flames.visible = m === 'walk'; for (const b of shafts) b.visible = m === 'walk';
   const sky = !g && L?.J.sky; scene.fog.density = g ? 0 : sky ? outdoorFog() : air.d; scene.fog.color.copy(sky ? HORIZON : FOG); scene.background.copy(sky ? HORIZON : FOG); const dome = skyDome(); if (!dome.parent) scene.add(dome); dome.visible = !!sky; sun.position.copy(sky ? SUN : V3.set(.5, 1, .35)); lamp.visible = !g; spots.forEach((s) => { s.visible = !g; }); sun.intensity = g ? 3 : sky ? 2.7 : 0; hemi.intensity = g ? 4.6 : .3 * store.bright; cam.far = g ? L?.J.far || 9000 : sky ? L.J.far || 2600 : 420; cam.near = g ? 2 : sky ? .5 : .25; cam.fov = g ? 45 : view(); cam.updateProjectionMatrix(); last[0] = 1e9;
   if (m === 'god') { god.x = me.x; god.y = me.y; god.z = me.z; god.d = Math.min(god.d, 420); for (const a of murals) freeMural(a); }
@@ -360,10 +391,11 @@ function render(dt, still) {
   dragon?.userData.step(clock);
   if (mode === 'walk') { L.vista?.userData.grass(L, me.p, me.x, me.z);
     if (Math.hypot(me.x - last[0], me.z - last[1]) > 14) { last = [me.x, me.z]; refreshProps(me.x, me.z, see()); solids = near(L.J.props, 40).filter((p) => SOLID[p.t]); }
-    walk(dt); refreshMurals(me.x, me.z, dt ? 1 : 99); stepDoors(dt, me.x, me.z, 150); drawMobs(clock, me.x, me.z, see() * .8); lightUp(dt || 1, clock); const bob = app.moving ? Math.sin(clock * 8.4) * .045 : 0;
+    walk(dt); torches.step(dt, L, me, doors, inTheWay); refreshMurals(me.x, me.z, dt ? 1 : 99); stepDoors(dt, me.x, me.z, 150); drawMobs(clock, me.x, me.z, see() * .8); lightUp(dt || 1, clock); const bob = app.moving ? Math.sin(clock * 8.4) * .045 : 0;
     cam.position.set(me.x, me.eye + bob - me.dip, me.z); cam.rotation.set(me.pitch, me.yaw, 0); lamp.position.set(me.x + Math.cos(me.yaw) * 1.1 * hand.side - Math.sin(me.yaw) * .6, me.eye - .2, me.z - Math.sin(me.yaw) * 1.1 * hand.side - Math.cos(me.yaw) * .6); lamp.intensity = 72 * store.bright * (.96 + .04 * Math.sin(clock * 11) * Math.sin(clock * 4.1)); if (L.J.sky) lamp.intensity *= want; else hemi.intensity = (.2 + .45 * air.lit + 1.6 * air.glow) * store.bright; vistaLamp(lamp.position, L.J.sky ? want * store.bright : 0); useLight(L, me.p); breathe(dt || 1); U.uTime.value = clock; U.uBake.value = 1.15 * store.bright; U.uAo.value = 1; U.uLamp.value.copy(lamp.position); U.uLampK.value = 1.4 * store.bright * want;
     sound.tick(dt, L, me, wander, room, inChasm(L.J, me.x, me.y, me.z, 25));
-    acc += dt; if (acc > .2 || !dt) { acc = 0; stepSigns(); explore(); prompt(); drawMap($('mini'), false); }
+    acc += dt; if (acc > .2 || !dt) { acc = 0; stepSigns(); explore(); prompt(); drawMap($('mini'), false); compass.set(sights()); }
+    compass.draw(me.x, me.z, me.yaw);
   } else { U.uBake.value = U.uAo.value = U.uLampK.value = 0; godKeys(dt); orbit(); if (mode === 'god') { if (last[0] === 1e9 || Math.hypot(god.x - last[0], god.z - last[1]) > 60) { last = [god.x, god.z]; refreshProps(god.x, god.z, coarse ? 260 : 500); } drawMobs(clock, god.x, god.z, coarse ? 260 : 500); stepDoors(dt, god.x, god.z, coarse ? 200 : 400); } }
   builder.sync = !app.run && !app.useWorker; builder.pump(); stepWays(builder.sync ? 1e9 : 3); // tests stop the loop and want everything at once
   if (still) return; renderer.render(scene, cam); if (mode === 'walk' && (!L.J.sky || clk.night || indoors > .5 && me.y > 8)) hand.draw(renderer, cam.aspect, dt, clock, me, app.moving, store.bright); if (mode !== 'walk') drawLabels();
@@ -388,7 +420,7 @@ canvas.addEventListener('pointermove', (e) => {
 const up = (e) => { const t = touches.get(e.pointerId); touches.delete(e.pointerId); pinch = null; if (!t) return; if (t.move) { stick.hidden = true; input.f = input.s = 0; } if (moved < 9 && e.type === 'pointerup') { if (mode !== 'walk') tap(e.clientX, e.clientY); else if (t.locked) knock(innerWidth / 2, innerHeight / 2); else knock(e.clientX, e.clientY); } };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', (e) => e.preventDefault()); canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (mode !== 'walk') god.d *= Math.exp(e.deltaY * .0012); }, { passive: false });
 const KEY = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'q', ArrowRight: 'e', KeyW: 'w', KeyS: 's', KeyA: 'a', KeyD: 'd', KeyQ: 'q' };
-addEventListener('keydown', (e) => { if (e.target.matches?.('input:not([type=checkbox]):not([type=range]),select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return; if (KEY[e.code]) { input.keys.add(KEY[e.code]); if (mode === 'walk') e.preventDefault(); } input.run = e.shiftKey; if (e.code === 'Space' && mode === 'walk' && e.target === document.body) { e.preventDefault(); app.leap(); } if (e.repeat) return; if (/^Digit[1-4]$/.test(e.code)) app.act(+e.code[5] - 1); if (e.code === 'KeyE' || e.code === 'Enter' && e.target === document.body) app.act(); if (e.code === 'KeyG') setMode(mode === 'walk' ? 'god' : 'walk'); if (e.code === 'KeyM') ui.map(); if (e.code === 'KeyJ') ui.journalToggle(); if (e.code === 'KeyF' || e.code === 'Slash') { e.preventDefault(); input.keys.clear(); ui.find(); } if (e.code === 'KeyI') { if ($('card').hidden) app.roomNotes(); else $('card').hidden = true; } if (e.code === 'Escape') { ui.closeMenus(); $('card').hidden = true; if ($('help').classList.contains('again')) $('help').hidden = true; } });
+addEventListener('keydown', (e) => { if (e.target.matches?.('input:not([type=checkbox]):not([type=range]),select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return; if (KEY[e.code]) { input.keys.add(KEY[e.code]); if (mode === 'walk') e.preventDefault(); } input.run = e.shiftKey; if (e.code === 'Space' && mode === 'walk' && e.target === document.body) { e.preventDefault(); app.leap(); } if (e.repeat) return; if (/^Digit[1-4]$/.test(e.code)) app.act(+e.code[5] - 1); if (e.code === 'KeyE' || e.code === 'Enter' && e.target === document.body) app.act(); if (e.code === 'KeyT') app.throwTorch(); if (e.code === 'KeyG') setMode(mode === 'walk' ? 'god' : 'walk'); if (e.code === 'KeyM') ui.map(); if (e.code === 'KeyJ') ui.journalToggle(); if (e.code === 'KeyF' || e.code === 'Slash') { e.preventDefault(); input.keys.clear(); ui.find(); } if (e.code === 'KeyI') { if ($('card').hidden) app.roomNotes(); else $('card').hidden = true; } if (e.code === 'Escape') { ui.closeMenus(); $('card').hidden = true; if ($('help').classList.contains('again')) $('help').hidden = true; } });
 addEventListener('keyup', (e) => { if (KEY[e.code]) input.keys.delete(KEY[e.code]); input.run = e.shiftKey; }); addEventListener('blur', () => input.keys.clear());
 
 (async () => { await lodReady; try { index = app.index = await (await fetch('data/index.json')).json(); } catch { ui.fail('The dungeon data did not load. If you opened this file directly, serve the folder from a web server instead.'); return; } document.body.dataset.role = store.gm ? 'gm' : 'player'; ui.init(app); meter.show(!!store.fps); const h = decodeURIComponent(location.hash.slice(1)), t = h && index.flatMap((l) => l.r.map((r) => [l.k, r])).find(([, r]) => r[0] === h); if (t) await openLevel(t[0], [t[1][2], t[1][3], t[1][4]]); else if (!store.started) await app.goPlace(0); // a first visit opens on a famous view; after that, where you left off
