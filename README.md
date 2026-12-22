@@ -28,7 +28,7 @@ Player mode shows only what you have found. GM mode adds a god view, the whole m
 
 - `index.html`, `app.js`, `style.css`: the built page.
 - `data/`: one compressed file per level, with shapes, furniture and creatures. Creature labels and room summaries are our own words.
-- `audio/`: the music and creature sounds, synthesised for this project by `source/sound.py` (the chatter is nonsense syllables, not recordings or words), plus the recorded area sounds, door noises, echo and waterfall listed under Credits.
+- `audio/`: creature sounds and three music pieces synthesised for this project by `source/sound.py` (the chatter is nonsense syllables, not recordings or words), plus the recorded area sounds, door noises, echo, waterfall and Scott Buckley's music listed under Credits.
 - `tex/`: textures (some generated, some from CC0 scans), as KTX2 for the graphics chip with JPEG fallbacks.
 - `models/`: CC0 scanned furniture, urns, a bust and a rat, made smaller for phones.
 - `basis/`: the Basis Universal transcoder that unpacks KTX2, copied from three.js (Apache 2.0).
@@ -39,6 +39,14 @@ Built with [three.js](https://threejs.org) and [meshoptimizer](https://github.co
 Settings has a Graphics choice. Automatic follows the frame rate of the device.
 
 ## Credits
+
+**Music** by Scott Buckley, CC BY 4.0 (creativecommons.org/licenses/by/4.0), www.scottbuckley.com.au. Re-encoded to 80 kbps with loudness evened.
+
+- 'Age of Wonder' by Scott Buckley - released under CC-BY 4.0 (the arrival)
+- 'Memories of Stone' by Scott Buckley - released under CC-BY 4.0 (the ruined city)
+- 'Light in Dark Places' by Scott Buckley - released under CC-BY 4.0 (great halls)
+- 'Incantation' by Scott Buckley - released under CC-BY 4.0 (temples of Set)
+- 'Katabasis I' by Scott Buckley - released under CC-BY 4.0 (deep levels)
 
 Everything below is CC0.
 

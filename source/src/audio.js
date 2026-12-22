@@ -14,35 +14,52 @@ const VOICE = {
   setpriest: 'say-chant', cultist: 'say-chant', monk: 'say-chant', disciplined: 'say-man', ibisguard: 'say-chant',
 };
 const REACH = 48; // feet
+const GAIN = { 'age-of-wonder': 1.5, 'memories-of-stone': 1.5, 'light-in-dark-places': 1.5, incantation: 1.6, 'katabasis-i': 1.9 }; // evens them with our own pieces
+const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
 const BED = { drips: .55, air: .35, rumble: .5 }; // loudness of each area's loop
 
 export class Sound {
   constructor(store) {
     this.store = store; this.ctx = null; this.index = null; this.buf = new Map(); this.who = new Map(); this.live = 0; this.last = new Map(); this.quiet = 0; this.acc = 0; this.track = 0; this.playing = false; this.played = []; // played: the last few calls, for the test script
     for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => this.unlock(), { capture: true, passive: true });
-    document.addEventListener('visibilitychange', () => { if (!this.ctx) return; if (document.hidden) this.ctx.suspend(); else this.ctx.resume(); });
+    document.addEventListener('visibilitychange', () => { if (!this.ctx) return; if (document.hidden) { this.ctx.suspend(); for (const d of this.decks) d.el.pause(); } else { this.ctx.resume(); if (this.now) this.decks[this.on].el.play().catch(() => {}); } });
   }
   unlock() {
     if (!this.ctx) {
       const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
       this.ctx = new C(); this.music = this.ctx.createGain(); this.fx = this.ctx.createGain(); this.music.connect(this.ctx.destination); this.fx.connect(this.ctx.destination); this.levels(); this.wet = this.ctx.createGain(); this.wet.gain.value = 0;
-      fetch('audio/index.json').then((r) => r.json()).then((j) => { this.index = j; this.track = Math.floor(Math.random() * j.music.length); this.playMusic(); }).catch(() => { /* a copy without sound stays silent */ });
+      this.zone = null; this.on = 0; this.decks = [0, 1].map(() => { const el = new Audio(), g = this.ctx.createGain(); g.gain.value = 0; this.ctx.createMediaElementSource(el).connect(g); g.connect(this.music); return { el, g, name: null, primed: false }; });
+      fetch('audio/index.json').then((r) => r.json()).then((j) => { this.index = j; this.track = Math.floor(Math.random() * j.music.length); }).catch(() => { /* a copy without sound stays silent */ });
     }
+    // a phone lets a player start by itself later only if a tap has started it once
+    for (const d of this.decks) if (!d.primed && !d.name) { d.el.src = SILENCE; d.el.play().then(() => { d.primed = true; }).catch(() => {}); }
     if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume();
   }
-  levels() { if (!this.ctx) return; const t = this.ctx.currentTime; this.music.gain.setTargetAtTime(this.store.music ** 2 * 1.1, t, .1); this.fx.gain.setTargetAtTime(this.store.sfx ** 2 * 1.6, t, .1); if (this.store.music > 0) this.playMusic(); }
+  levels() { if (!this.ctx) return; const t = this.ctx.currentTime; this.music.gain.setTargetAtTime(this.store.music ** 2 * 1.1, t, .1); this.fx.gain.setTargetAtTime(this.store.sfx ** 2 * 1.6, t, .1); if (!(this.store.music > 0)) { for (const d of this.decks) d.el.pause(); this.now = null; } }
   load(name) {
     let b = this.buf.get(name);
     if (!b) { this.buf.set(name, b = fetch(`audio/${name}`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((a) => new Promise((ok, no) => this.ctx.decodeAudioData(a, ok, no))).then((d) => (b.data = d)).catch(() => { this.buf.delete(name); return null; })); }
     return b;
   }
-  // one piece after another, with a breath between; only the one playing is kept in memory
-  async playMusic() {
-    if (this.playing || !this.index || !(this.store.music > 0)) return; this.playing = true;
-    const name = this.index.music[this.track % this.index.music.length], data = await this.load(name);
-    if (!data) { this.playing = false; return; }
-    const s = this.ctx.createBufferSource(); s.buffer = data; s.connect(this.music); s.start(this.ctx.currentTime + .1); this.now = name;
-    s.onended = () => { this.buf.delete(name); this.track++; setTimeout(() => { this.playing = false; this.playMusic(); }, 4000); };
+  // Music streams through two players that hand over to each other, so a long piece is never unpacked whole into memory.
+  // Named places have a piece of their own (Scott Buckley, CC BY 4.0); everywhere else takes the three made by sound.py in turn.
+  url(name) { return window.FILES ? `data:audio/mpeg;base64,${window.FILES[`audio/${name}`]}` : `audio/${name}`; }
+  playMusic() {
+    if (this.now || !this.index || !(this.store.music > 0) || document.hidden) return;
+    const name = this.zone ? `sb-${this.zone}.mp3` : this.index.music[this.track % this.index.music.length], old = this.decks[this.on], d = this.decks[this.on = 1 - this.on], t = this.ctx.currentTime;
+    this.fade(old); this.now = d.name = name; d.el.src = this.url(name); d.g.gain.cancelScheduledValues(t); d.g.gain.setValueAtTime(0, t); d.g.gain.setTargetAtTime(GAIN[this.zone] || 1, t, .9);
+    d.el.onended = () => { if (this.decks[this.on] !== d) return; if (!this.zone) this.track++; this.now = null; this.rest = 4; };
+    d.el.play().catch(() => { if (this.decks[this.on] === d) { this.now = null; this.rest = 2; } });
+  }
+  fade(d) { if (!d.name) return; const name = d.name; d.g.gain.setTargetAtTime(0, this.ctx.currentTime, .8); setTimeout(() => { if (d.name === name && this.decks[this.on] !== d) d.el.pause(); }, 3500); }
+  // which piece belongs to where the walker stands. A corridor keeps what was playing; a new place has to last a few seconds before the music turns.
+  score(dt, L, room) {
+    const r = room >= 0 ? L.rooms[room] : null, moved = L !== this.scored;
+    let want = L.J.key === 'EX' ? 'age-of-wonder' : L.J.sky ? 'memories-of-stone' : L.J.key === '4' || r && /\bSet\b/.test(r.t) ? 'incantation' : r && r.h >= 25 && r.a >= 900 ? 'light-in-dark-places' : L.J.elev <= -1000 ? 'katabasis-i' : null;
+    if (!moved && !r && !L.J.sky && L.J.key !== 'EX') want = this.zone;
+    this.scored = L; this.rest = Math.max(0, (this.rest || 0) - dt);
+    if (want === this.zone) this.turn = 0; else if (moved || (this.turn = (this.turn || 0) + dt) > 5) { this.zone = want; this.turn = 0; this.now = null; this.rest = 0; this.fade(this.decks[this.on]); }
+    if (!this.rest) this.playMusic();
   }
   // the roar of the falls, from the places a level says water comes down: louder as you near it
   falls(L, me) {
@@ -81,7 +98,7 @@ export class Sound {
   // creatures nearby call out now and then; those that talk chatter more when they have company
   tick(dt, L, me, wander, room, gulf) {
     if (!this.ctx || !this.index || this.ctx.state !== 'running') return;
-    this.falls(L, me); if (!(this.store.sfx > 0)) return;
+    this.score(dt, L, room); this.falls(L, me); if (!(this.store.sfx > 0)) return;
     this.acc += dt; if (this.acc < .25) return; this.acc = 0; this.place(L, me, room, gulf); const now = this.ctx.currentTime;
     if (L !== this.level) { this.level = L; this.who.clear(); }
     const near = [], add = (key, a, name, seed, x, y, z) => { const d = Math.hypot(x - me.x, z - me.z); if (d < REACH && Math.abs(y - me.y) < 14 && VOICE[a] && !/petrif|statue|corpse|remains|dead body/i.test(name)) near.push({ key, a, seed, x, z, d }); };
