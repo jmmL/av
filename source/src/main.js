@@ -354,7 +354,7 @@ let clock = 0, acc = 0;
 const view = () => innerWidth < innerHeight ? 82 : 72; // a phone held upright gets a taller view, so walls and vaults tower
 function render(dt, still) {
   if (!L) return; if (climb) { clock += dt; if (canvas._w !== innerWidth || canvas._h !== innerHeight) { canvas._w = innerWidth; canvas._h = innerHeight; renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); } return climbFrame(dt, still); } renderer.info.reset(); clock += dt; const W = innerWidth, H = innerHeight; if (canvas._w !== W || canvas._h !== H) { canvas._w = W; canvas._h = H; renderer.setSize(W, H, false); cam.aspect = W / H; if (mode === 'walk') cam.fov = view(cam.aspect); cam.updateProjectionMatrix(); }
-  const want = L.J.sky ? outdoors(dt) : 1; wander.step(dt, me.x, me.z); if (L.J.sky) { tickSky(clock, mode === 'walk' ? 1 : .08); scene.fog.color.copy(mode === 'walk' ? HORIZON : FOG); } else if (shownTime) $('clock').textContent = shownTime = '';
+  let want = L.J.sky ? outdoors(dt) : 1; if (L.key === 'EX' && ['EX-9', 'EX-10'].includes(L.rooms[L.at(me.p, me.x, me.z, tmpC)?.room]?.id)) want = 1;   // the lantern comes out in the cut chambers wander.step(dt, me.x, me.z); if (L.J.sky) { tickSky(clock, mode === 'walk' ? 1 : .08); scene.fog.color.copy(mode === 'walk' ? HORIZON : FOG); } else if (shownTime) $('clock').textContent = shownTime = '';
   dragon?.userData.step(clock);
   if (mode === 'walk') { L.vista?.userData.grass(L, me.p, me.x, me.z);
     if (Math.hypot(me.x - last[0], me.z - last[1]) > 14) { last = [me.x, me.z]; refreshProps(me.x, me.z, see()); solids = near(L.J.props, 40).filter((p) => SOLID[p.t]); }

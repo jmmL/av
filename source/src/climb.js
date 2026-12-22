@@ -11,7 +11,7 @@ const BY = {}; for (const [s, ids] of Object.entries(NAMED)) for (const id of id
 const WORD = { ladder: 'ladder', shaft: 'shaft', well: 'well', lift: 'lift shaft', ropes: 'ropes', spiral: 'spiral stair', stair: 'stair', tunnel: 'sloping passage', cliff: 'the Long Stair' };
 // how a way is travelled, or null for a level one that needs no climbing
 export function wayKind(link, from) {
-  const dy = link.q[1] - link.p[1]; if (link.n === 'the Long Stair' && Math.abs(dy) > 100 || from === 'EX') return 'cliff';
+  const dy = link.q[1] - link.p[1]; if (link.n === 'the Long Stair' && Math.abs(dy) > 100 || from === 'EX' && Math.abs(dy) > 100) return 'cliff';
   if (link.k === 'ladder') return 'ladder'; if (Math.abs(dy) < 8) return null;
   const n = String(link.n).split(' ')[0]; if (BY[n] && (link.k !== 'tunnel' || BY[n] === 'spiral')) return BY[n];
   return link.k === 'shaft' ? 'shaft' : link.k === 'stair' ? 'stair' : 'tunnel';

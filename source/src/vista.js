@@ -3,13 +3,13 @@
 import * as THREE from 'three';
 
 export const HORIZON = new THREE.Color('#a9a6ad'); // replaced by what the sky picture shows at its edge
-export const SUN = new THREE.Vector3(-.55, .64, .53).normalize();
+export const SUN = new THREE.Vector3(-.70, .44, .56).normalize();
 const loader = new THREE.TextureLoader(), cache = {};
 const tex = (name, srgb = true, onload) => cache[name] ||= (() => { const t = loader.load(window.FILES ? `data:image/jpeg;base64,${window.FILES[`tex/${name}.jpg`]}` : `tex/${name}.jpg`, onload); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; return t; })();
 
 // shared by everything seen out here
 const V = { uTime: { value: 0 }, uHaze: { value: 1 }, uFog: { value: HORIZON }, uSun: { value: SUN }, uFalls: { value: new THREE.Vector3(1e9, 0, 0) },
-  uDay: { value: 1 }, uDusk: { value: 0 }, uSunC: { value: new THREE.Color() }, uAmbK: { value: new THREE.Color() }, uTint: { value: new THREE.Color() }, uLamp: { value: new THREE.Vector3() }, uLampK: { value: 0 } };
+  uDay: { value: 1 }, uDusk: { value: 0 }, uSunC: { value: new THREE.Color() }, uAmbK: { value: new THREE.Color() }, uTint: { value: new THREE.Color() }, uLamp: { value: new THREE.Vector3() }, uLampK: { value: 0 }, uLate: { value: 0 }, uPool: { value: new THREE.Vector4(1e9, 0, 1, 0) } };
 
 // ---------- day and night ----------
 const noon = HORIZON.clone(), NIGHT = new THREE.Color().setRGB(.012, .018, .038, THREE.LinearSRGBColorSpace), DUSK = new THREE.Color().setRGB(.55, .25, .12, THREE.LinearSRGBColorSpace);
@@ -48,9 +48,9 @@ void main(){ vec3 d = normalize(vD); float u = fract(atan(d.z, d.x) / 6.2831853 
 export function tickSky(t, haze) { V.uTime.value = t; V.uHaze.value = haze; }
 
 // ---------- the look of things out of doors ----------
-const HEAD = `uniform vec3 uFog, uSun, uFalls, uSunC, uAmbK, uTint, uLamp; uniform float uTime, uHaze, uDay, uLampK; varying vec3 vW, vN, vC; varying vec2 vL;`;
+const HEAD = `uniform vec3 uFog, uSun, uFalls, uSunC, uAmbK, uTint, uLamp; uniform float uTime, uHaze, uDay, uLampK, uLate; uniform vec4 uPool; varying vec3 vW, vN, vC, vL;`;
 const VERT = `${HEAD}
-attribute vec2 lit; attribute vec3 tint;
+attribute vec3 lit; attribute vec3 tint;
 void main(){
   vec4 p = vec4(position, 1.); vec3 n = normal;
 #ifdef USE_INSTANCING
@@ -62,7 +62,10 @@ void main(){
 const LIGHT = `
   float sun = max(dot(n, uSun), 0.) * vL.x; vec3 amb = mix(vec3(.30, .24, .17), vec3(.46, .55, .76), n.y * .5 + .5) * vL.y;
   vec3 lp = uLamp - vW; float ld = length(lp), lamp = uLampK * smoothstep(60., 30., ld) * (.3 + .7 * max(dot(n, lp / max(ld, .1)), 0.)) * 3.2 / (1. + ld * ld * .006);
-  gl_FragColor = vec4(alb * (uSunC * sun + amb * uAmbK + vec3(1., .66, .36) * lamp), 1.);
+  // the afternoon sun is low and warm; wet stone is darker and shines
+  vec3 sunC = uSunC * mix(vec3(1.), vec3(1.18, .93, .68), uLate * uDay); float wet = vL.z; alb *= 1. - .30 * wet;
+  vec3 eye = normalize(cameraPosition - vW); float glint = pow(max(dot(reflect(-eye, n), uSun), 0.), 18.) * vL.x, sheen = pow(1. - max(dot(n, eye), 0.), 3.);
+  gl_FragColor = vec4(alb * (sunC * sun + amb * uAmbK + vec3(1., .66, .36) * lamp) + wet * (sunC * glint * .16 + uFog * sheen * .10 * vL.y), 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>`;
 const HAZE = `
@@ -108,8 +111,12 @@ void main(){
   float f = .04 + .96 * pow(1. - max(dot(n, e), 0.), 5.);
   vec3 above = mix(uFog, vec3(.13, .2, .36) * uTint, smoothstep(0., .5, r.y));
   float glint = pow(max(dot(r, uSun), 0.), 180.) * 2.5 * vL.x * uDay;
-  float foam = exp(-length(vW.xz - uFalls.xz) / 95.) * smoothstep(.35, .75, texture2D(nmap, (vW.xz - flow * 4.) / 61.).x + .12);
-  gl_FragColor = vec4(mix(vec3(.010, .030, .032), above, f) + glint + uTint * foam * .7, 1.);
+  // churning water where the fall lands: broken froth that boils outward in rings
+  float from = length(vW.xz - uFalls.xz); vec2 away = (vW.xz - uFalls.xz) / max(from, 1.);
+  float boil = texture2D(nmap, (vW.xz - away * uTime * 11.) / 41.).x + texture2D(nmap, (vW.xz + flow * 5.) / 19.).y - 1.;
+  float ring = .5 + .5 * sin(from * .11 - uTime * 3.2 + boil * 9.);
+  float foam = clamp(exp(-from / 75.) * 1.5 + exp(-from / 150.) * (smoothstep(-.02, .22, boil) * .8 + ring * .25), 0., 1.);
+  gl_FragColor = vec4(mix(mix(vec3(.010, .030, .032), above, f) + glint, uTint * .78, foam), 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>${HAZE}
 }`,
@@ -161,6 +168,18 @@ void main(){ float u = vU.x * 2. - 1., fall = vU.y * 26. + uTime * 2.6;   // str
   gl_FragColor.rgb = mix(gl_FragColor.rgb, uFog, (1. - exp(-d * .00006 * uHaze)) * .8); }` }));
   m.renderOrder = 3; m.frustumCulled = false; return m;
 }
+function cloud(F) {
+  const N = 46, P = [], A = [], h = (k) => { const q = Math.sin(k * 127.1 + 3.7) * 43758.5453; return q - Math.floor(q); };
+  for (let i = 0; i < N; i++) { const a = h(i) * 6.283, r = Math.sqrt(h(i + 91)) * 260; P.push(F.x + Math.cos(a) * r, F.bottom + 20 + h(i + 17) * h(i + 5) * 190, F.z + 90 + Math.sin(a) * r * .8); A.push(h(i + 41), h(i + 67), h(i + 29)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('seed', new THREE.Float32BufferAttribute(A, 3));
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...V, uPx: { value: 500 } },
+    vertexShader: `attribute vec3 seed; uniform float uTime, uPx; varying float vA;
+void main(){ vec3 p = position + vec3(sin(uTime * .11 + seed.x * 6.3) * 45., sin(uTime * .17 + seed.y * 6.3) * 18., cos(uTime * .09 + seed.z * 6.3) * 35.);
+  vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = min(uPx * (130. + 110. * seed.x) / max(-mv.z, 1.), 380.); vA = (.10 + .09 * seed.y) * smoothstep(90., 420., -mv.z); }`,
+    fragmentShader: 'uniform vec3 uTint; varying float vA; void main(){ float r = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(.88, .90, .93) * uTint, vA * smoothstep(1., .0, r)); }' }));
+  m.renderOrder = 4; m.frustumCulled = false; m.onBeforeRender = (r, s, c) => { const t = r.getRenderTarget(); m.material.uniforms.uPx.value = (t ? t.height : r.domElement.height) / (2 * Math.tan(c.fov * Math.PI / 360)); };
+  return m;
+}
 function spray(F) { // soft puffs that boil up at the foot and drift off
   const N = 90, P = [], A = [];
   for (let i = 0; i < N; i++) { const r = Math.sin(i * 91.7) * 43758.5453, q = r - Math.floor(r), r2 = Math.sin(i * 12.9) * 9631.77, p = r2 - Math.floor(r2); P.push(F.x + (q - .5) * 190, F.bottom, F.z + 10 + (p - .3) * 150); A.push(q, p, i / N); }
@@ -179,11 +198,11 @@ export async function buildVista(low) {
   const r = await fetch('data/EX.vista.bin'); if (!r.ok) throw new Error(`The valley did not load (${r.status})`);
   let buf = await r.arrayBuffer(); const b = new Uint8Array(buf); if (b[0] === 0x1f && b[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const n = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), arr = (T, i) => new T(buf, 4 + n + H.blobs[i][0], H.blobs[i][1] / T.BYTES_PER_ELEMENT);
-  const group = new THREE.Group(); group.name = 'vista'; V.uFalls.value.set(H.falls.x, H.falls.bottom, H.falls.z + 30);
+  const group = new THREE.Group(); group.name = 'vista'; V.uFalls.value.set(H.falls.x, H.falls.bottom, H.falls.z + 30); V.uLate.value = 1; V.uPool.value.set(H.falls.pool[0], H.falls.pool[1], H.falls.pool[2], 0);
   for (const m of H.mesh) {
     if (m.n.endsWith(low ? '-near' : '-mid')) continue; // the colossi come in two weights
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr(Int16Array, m.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(arr(Int8Array, m.nr), 3, true)); g.setAttribute('tint', new THREE.BufferAttribute(arr(Uint8Array, m.c), 3, true)); g.setAttribute('lit', new THREE.BufferAttribute(arr(Uint8Array, m.l), 2, true)); g.setIndex(new THREE.BufferAttribute(arr(Uint32Array, m.i), 1));
-    const mesh = new THREE.Mesh(g, material(m.n === 'stones' ? 'rock' : KIND[m.k], H.mean)); mesh.name = m.n; mesh.scale.setScalar(.5); mesh.position.fromArray(H.org); group.add(mesh);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr(Int16Array, m.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(arr(Int8Array, m.nr), 3, true)); g.setAttribute('tint', new THREE.BufferAttribute(arr(Uint8Array, m.c), 3, true)); g.setAttribute('lit', new THREE.BufferAttribute(arr(Uint8Array, m.l), 3, true)); g.setIndex(new THREE.BufferAttribute(arr(Uint32Array, m.i), 1));
+    const mesh = new THREE.Mesh(g, material(m.n === 'stones' ? 'rock' : m.n.startsWith('stair') || m.n === 'frames' || m.n === 'chamber' ? 'wall' : KIND[m.k], H.mean)); mesh.name = m.n; mesh.scale.setScalar(.5); mesh.position.fromArray(H.org); group.add(mesh);
   }
   // clumps of grass: a few bent blades, seen from either side
   const tuft = new THREE.BufferGeometry(); { const P = [], C = [], Lt = []; for (let i = 0; i < 9; i++) { const a = i * 2.4, r = .15 + (i % 4) * .2, x = Math.cos(a) * r, z = Math.sin(a) * r, lx = Math.cos(a) * (.25 + (i % 3) * .15), lz = Math.sin(a) * (.25 + (i % 3) * .15), h = .7 + (i % 5) * .14; P.push(x - z * .12 / r, 0, z + x * .12 / r, x + z * .12 / r, 0, z - x * .12 / r, x + lx, h, z + lz); C.push(.27, .32, .16, .27, .32, .16, .52, .53, .30); Lt.push(.9, .75, .9, .75, 1, 1); }
@@ -207,11 +226,11 @@ export async function buildVista(low) {
   group.userData.grass = (L, p, x, z) => {
     if (Math.hypot(x - at[0], z - at[1]) < 25) return; at[0] = x; at[1] = z; const S = low ? 7 : 4.6, R = S * (low ? 20 : 36); let n = 0;
     for (let i = Math.floor((x - R) / S); i <= (x + R) / S && n < grass.instanceMatrix.count; i++) for (let j = Math.floor((z - R) / S); j <= (z + R) / S && n < grass.instanceMatrix.count; j++) {
-      const X = (i + rnd(i, j, 1)) * S, Z = (j + rnd(i, j, 2)) * S, d = Math.hypot(X - x, Z - z); if (d > R) continue; const c = L.at(p, X, Z, o); if (!c || c.room >= 0 && L.rooms[c.room].id === 'EX-2') continue;
+      const X = (i + rnd(i, j, 1)) * S, Z = (j + rnd(i, j, 2)) * S, d = Math.hypot(X - x, Z - z); if (d > R) continue; const c = L.at(p, X, Z, o); if (!c || c.room >= 0 && ['EX-2', 'EX-8', 'EX-9', 'EX-10'].includes(L.rooms[c.room].id) || c.h > -1470) continue;
       const k = (.6 + 1.3 * rnd(i, j, 3)) * Math.min(1, (R - d) / 40); grass.setMatrixAt(n++, m4.compose(new THREE.Vector3(X, c.h - .1, Z), q.setFromAxisAngle(up, rnd(i, j, 4) * 6.3), new THREE.Vector3(k, k, k)));
     }
     grass.count = n; grass.instanceMatrix.needsUpdate = true;
   };
-  group.add(curtain(H.falls, 1, 0, 1.3, .97), curtain(H.falls, 1.45, 7, 7.9, .5), curtain(H.falls, .55, 11, 3.1, .85), spray(H.falls));
+  group.add(curtain(H.falls, 1, 0, 1.3, .97), curtain(H.falls, 1.45, 7, 7.9, .5), curtain(H.falls, .55, 11, 3.1, .85), spray(H.falls), cloud(H.falls));
   return group;
 }
