@@ -25,3 +25,4 @@ body[data-role=player] :is(#bGod,#bAll,.gmo){display:none!important}
 @media(max-height:480px){#banner{ width: max-content; max-width: 86vw;top:60px}}
 
 select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:42px;padding:0 10px}
+#fps{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 204px);z-index:6;background:#0a0807cc;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre;cursor:pointer}#fps[hidden]{display:none}

@@ -5,9 +5,13 @@ import { fetchLevel, surface, shutOff, initTextures, setAniso } from './level.js
 import { Quality } from './quality.js';
 import { Shadows, castFrom } from './shadows.js';
 import { Pools } from './pools.js';
-import { prop, propKey } from './props.js';
+import { propKey } from './props.js';
+import { ready as lodReady } from './build.js';
+import { prop } from './props.js'; // the last three are for the model gallery
 import { being } from './beings.js';
-import { thin, ready as lodReady } from './lod.js';
+import { thin } from './lod.js';
+import { Builder } from './builder.js';
+import { Meter } from './meter.js';
 import { drawMural } from './murals.js';
 import { Wander } from './wander.js';
 import { Kit, hash } from './kit.js';
@@ -17,7 +21,7 @@ import { ui, $, toast, renderText } from './ui.js';
 import { PLACES } from './places.js';
 import { Sound } from './audio.js';
 
-const FAR_TRIS = 600, PROP_TRIS = 700, SKY = new THREE.Color('#b4c8d4'), EYE = 5.1, RAD = .95, STEP = 3.1, coarse = matchMedia('(pointer: coarse)').matches;
+const SKY = new THREE.Color('#b4c8d4'), EYE = 5.1, RAD = .95, STEP = 3.1, coarse = matchMedia('(pointer: coarse)').matches;
 const store = (() => { try { return JSON.parse(localStorage.getItem('av-walk') || '{}'); } catch { return {}; } })();
 const save = () => { try { localStorage.setItem('av-walk', JSON.stringify(store)); } catch { /* private mode: progress lasts for this visit */ } };
 store.seen ||= {}; store.bright ??= 1; store.gm ??= false; store.music ??= .5; store.sfx ??= .7;
@@ -27,10 +31,12 @@ initTextures(renderer); renderer.toneMapping = THREE.ACESFilmicToneMapping; rend
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(72, 1, .25, 420), FOG = new THREE.Color('#0a0807'); scene.background = FOG.clone(); scene.fog = new THREE.FogExp2(FOG, .011); cam.rotation.order = 'YXZ';
 const hemi = new THREE.HemisphereLight('#b9c4d6', '#5a4632', .5), sun = new THREE.DirectionalLight('#fff1d8', 0), lamp = new THREE.PointLight('#ffcf98', 60, 110, 1.12); sun.position.set(.5, 1, .35); scene.add(hemi, sun, lamp);
 const spots = Array.from({ length: 2 }, () => { const l = new THREE.PointLight('#ffa24d', 0, 60, 1.3); l.userData = { src: null, k: 0 }; scene.add(l); return l; });
-const things = finishes(), pools = new Pools(scene, things), mobs = new Pools(scene, things), M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E3 = new THREE.Euler(0, 0, 0, 'YXZ');
+const things = finishes(), builder = new Builder(coarse ? 1.5e6 : 4e6), pools = new Pools(scene, things, builder, 'p:'), mobs = new Pools(scene, things, builder, 'm:'), M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E3 = new THREE.Euler(0, 0, 0, 'YXZ');
 const glow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, 'rgba(255,225,170,.75)'); r.addColorStop(.5, 'rgba(255,170,90,.2)'); r.addColorStop(1, 'rgba(255,140,60,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const hand = new Lantern(glow, coarse);
 const shade = new Shadows(scene); let Q = null;
+scene.onBeforeRender = (r, s, c) => { pools.cull(c); mobs.cull(c); }; // only what is in view is sent to be drawn
+const meter = new Meter($('fps'), renderer.info);
 const quality = new Quality(store.quality, coarse, (q) => { Q = q; renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); renderer.setSize(innerWidth, innerHeight, false); U.uRelief.value = q.relief; setAniso(q.aniso); });
 const me = { x: 0, y: 0, z: 0, p: null, yaw: 0, pitch: 0, eye: 0 }, god = { x: 0, y: 0, z: 0, d: 260, az: .5, po: .85 };
 let L = null, index = [], mode = 'walk', wander = null, room = -2, doors = [], flames = null, murals = [], cells = null, mapImg = [], busy = false, txt = {}, gmTxt = {}, last = [1e9, 0, 0, ''], act = null;
@@ -41,21 +47,30 @@ async function openLevel(key, spot) {
   if (busy) return; busy = true; quality.rest(3); ui.loading(index.find((l) => l.k === key)?.n || key);
   try {
     const [nl, t] = await Promise.all([fetchLevel(key), index[0].text ? fetch(`data/text/${key}.json`).then((r) => r.ok ? r.json() : {}).catch(() => ({})) : {}]);
-    if (L) { dropLight(); scene.remove(L.group); L.dispose(); pools.clear(); mobs.clear(); for (const m of murals) freeMural(m); for (const d of doors) d.obj && scene.remove(d.obj); if (flames) { scene.remove(flames); flames.geometry.dispose(); } if (overview) { scene.remove(overview); overview = null; } }
+    if (L) { dropLight(); scene.remove(L.group); L.dispose(); pools.clear(); mobs.clear(); builder.drop(); builder.trim(); for (const m of murals) freeMural(m); for (const d of doors) d.obj && scene.remove(d.obj); if (flames) { scene.remove(flames); flames.geometry.dispose(); } if (overview) { scene.remove(overview); overview = null; } }
     L = nl; txt = t; gmTxt = {}; store.level = key; scene.add(L.group); room = -2; last[0] = 1e9;
-    const J = L.J; doors = J.doors.map(([x, y, z, r, w, t, H, mat, tint, mat2 = mat, tint2 = tint]) => ({ x, y, z, r, w, t, H, mat, tint, mat2, tint2, id: `${Math.round(x)},${Math.round(z)}`, k: 0, open: t === 3 && !!store.seen[key]?.open?.includes(`${Math.round(x)},${Math.round(z)}`) })); murals = J.murals.map((m) => ({ m, mesh: null })); wander = new Wander(L, index.find((l) => l.k === key)?.w || [], key); buildFlames(J.lights); wayOut(); buildCells(); clearSigns(); mapImg = [];
+    const J = L.J; doors = J.doors.map(([x, y, z, r, w, t, H, mat, tint, mat2 = mat, tint2 = tint]) => ({ x, y, z, r, w, t, H, mat, tint, mat2, tint2, id: `${Math.round(x)},${Math.round(z)}`, k: 0, open: t === 3 && !!store.seen[key]?.open?.includes(`${Math.round(x)},${Math.round(z)}`) })); murals = J.murals.map((m) => ({ m, mesh: null })); wander = new Wander(L, index.find((l) => l.k === key)?.w || [], key); buildFlames(J.lights); ways = doors.some((d) => d.t === 3) ? wayOut() : null; buildCells(); clearSigns(); mapImg = [];
     if (store.gm) await loadGM();
     const s = spot && L.settle(spot[0], spot[1], spot[2], 40) || L.settle(...entrance(), 60);
     if (s) place(s); god.x = me.x; god.z = me.z; god.y = me.y; ui.level(index.find((l) => l.k === key), store.seen[key]?.rooms?.length || 0); save(); setMode(mode === 'all' ? 'god' : mode);
-  } catch (e) { console.error(e); toast('That level did not load. Check your connection and try again.'); } finally { ui.loading(null); busy = false; if (L?.key === key && mode === 'walk') { const l = index.find((q) => q.k === key); ui.banner(l.n, depth(), true); } }
+  } catch (e) { console.error(e); toast('That level did not load. Check your connection and try again.'); } finally { try { await ready(); } catch (e) { console.error(e); } ui.loading(null); busy = false; if (L?.key === key && mode === 'walk') { const l = index.find((q) => q.k === key); ui.banner(l.n, depth(), true); } }
 }
+// draw one unseen frame so that everything near is asked for, then wait for it (never more than a few seconds)
+async function ready(limit = 6000) {
+  if (!L) return; render(0, true); const t = performance.now(), sleep = () => new Promise((r) => setTimeout(r, 15));
+  while (builder.waiting(90) && performance.now() - t < limit) { builder.pump(40); await sleep(); }
+}
+let ways = null;
+const stepWays = (ms) => { if (!ways) return; const t = performance.now(); while (!ways.next().done) if (performance.now() - t > ms) return; ways = null; };
 // Stairs and shafts sometimes arrive behind a secret door. Anyone who would be shut in there can see how it opens from the inside.
-function wayOut() {
-  for (const l of L.J.links) {
+function* wayOut() { // worked out a little each frame: it takes a while on a big level
+  const L_ = L, doors_ = doors;
+  for (const l of L_.J.links) {
+    if (L !== L_) return;
     const s = L.settle(l.p[0], l.p[1], l.p[2], 40); if (!s) continue; const G = 1.5, seen = new Set(), key = (i, j) => i * 100003 + j; let todo = [[s.x, s.z, s.y]], shut = new Set(), n = 0; seen.add(key(Math.round(s.x / G), Math.round(s.z / G)));
     while (n < 4000) { if (!todo.length) { const d = [...shut].find((q) => !q.inner); if (!d) break; d.inner = true; shut.delete(d); todo = d.wait; }
-      const [x, z, h] = todo.pop(); n++; for (const [a, b] of [[G, 0], [-G, 0], [0, G], [0, -G]]) { const X = x + a, Z = z + b, k = key(Math.round(X / G), Math.round(Z / G)); if (seen.has(k)) continue; const o = L.at(s.p, X, Z, tmpC); if (!o || Math.abs(o.h - h) > (o.f & 4 ? 13 : STEP)) continue; seen.add(k); const H = o.h, d = doors.find((q) => q.t === 3 && !q.inner && !q.open && Math.abs(q.y - H) < 6 && Math.abs((X - q.x) * Math.cos(q.r) - (Z - q.z) * Math.sin(q.r)) < q.w / 2 + 1.2 && Math.abs((X - q.x) * Math.sin(q.r) + (Z - q.z) * Math.cos(q.r)) < 1.6); if (d) { shut.add(d); (d.wait ||= []).push([X, Z, H]); } else todo.push([X, Z, H]); } }
-    for (const d of doors) d.wait = null;
+      const [x, z, h] = todo.pop(); if (++n % 100 === 0) { yield; if (L !== L_) return; } for (const [a, b] of [[G, 0], [-G, 0], [0, G], [0, -G]]) { const X = x + a, Z = z + b, k = key(Math.round(X / G), Math.round(Z / G)); if (seen.has(k)) continue; const o = L.at(s.p, X, Z, tmpC); if (!o || Math.abs(o.h - h) > (o.f & 4 ? 13 : STEP)) continue; seen.add(k); const H = o.h, d = doors.find((q) => q.t === 3 && !q.inner && !q.open && Math.abs(q.y - H) < 6 && Math.abs((X - q.x) * Math.cos(q.r) - (Z - q.z) * Math.sin(q.r)) < q.w / 2 + 1.2 && Math.abs((X - q.x) * Math.sin(q.r) + (Z - q.z) * Math.cos(q.r)) < 1.6); if (d) { shut.add(d); (d.wait ||= []).push([X, Z, H]); } else todo.push([X, Z, H]); } }
+    for (const d of doors_) d.wait = null;
   }
 }
 const air = { d: .011, see: 170, glow: 0 }; // glow: a great space lit dimly all over by what grows in it
@@ -73,7 +88,7 @@ function faceOpen() { let b = 0, best = me.yaw; for (let i = 0; i < 16; i++) { c
 app.goPlace = async (i) => {
   const q = PLACES[i]; if (!q || busy) return; if (mode !== 'walk') await setMode('walk');
   if (L?.key !== q.k) await openLevel(q.k, q.at); else jump(q.at); if (L?.key !== q.k) return;
-  me.yaw = q.look ? Math.atan2(me.x - q.look[0], me.z - q.look[1]) : q.yaw; me.pitch = (q.tilt || 0) * Math.PI / 180; store.pos = [me.x, me.y, me.z]; save();
+  await ready(); me.yaw = q.look ? Math.atan2(me.x - q.look[0], me.z - q.look[1]) : q.yaw; me.pitch = (q.tilt || 0) * Math.PI / 180; store.pos = [me.x, me.y, me.z]; save();
 };
 const loadGM = async () => { const k = L.key; if (!index[0].text || gmTxt._k === k) return; try { const j = await (await fetch(`data/text/${k}.gm.json`)).json(); if (L.key === k) { gmTxt = j; gmTxt._k = k; } } catch { toast('GM notes are not included in this copy.'); } };
 
@@ -99,8 +114,10 @@ function breathe(dt) { const o = L.at(me.p, me.x, me.z, tmpC); if (L.J.sky || !o
 // ---------- props, murals, doors, creatures ----------
 const mtx = (x, y, z, r, sx, sy = sx, sz = sx, rx = 0, rz = 0) => M4.compose(V3.set(x, y, z), Q4.setFromEuler(E3.set(rx, r, rz)), S3.set(sx, sy, sz));
 const BIG = { colossus: 250, facepillar: 120, eyeoval: 150, rib: 90, wainscot: 70, dais3: 110, lilypool: 90, sunken: 90 };
+// a copy without the cached fields, to hand to the worker
+const plain = (p) => { const { _k, _sh, ...q } = p; return q; };
 function refreshProps(cx, cz, R) {
-  pools.begin(); for (const p of L.J.props) { if (Math.abs(p.x - cx) > R || Math.abs(p.z - cz) > R) continue; if (mode !== 'walk' && (p.t === 'web' || p.t === 'stalactite')) continue; const s = p.s || 1, lo = mode !== 'walk' || Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > (p.t === 'tree' ? 110 : p.t === 'column' ? 70 : BIG[p.t] || 52) * Q.far; pools.add((p._k ||= propKey(p)) + (lo ? '~' : ''), () => lo ? thin(prop(p, true), PROP_TRIS) : prop(p, false), p.t === 'column' ? mtx(p.x, p.y, p.z, p.r, s, 1, s) : mtx(p.x, p.y, p.z, p.r, s)); } pools.end();
+  pools.begin(cx, cz); for (const p of L.J.props) { if (Math.abs(p.x - cx) > R || Math.abs(p.z - cz) > R) continue; if (mode !== 'walk' && (p.t === 'web' || p.t === 'stalactite')) continue; const s = p.s || 1, lo = mode !== 'walk' || Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > (p.t === 'tree' ? 110 : p.t === 'column' ? 70 : BIG[p.t] || 52) * Q.far; pools.add((p._k ||= propKey(p)) + (lo ? '~' : ''), () => ({ p: plain(p), lo }), p.t === 'column' ? mtx(p.x, p.y, p.z, p.r, s, 1, s) : mtx(p.x, p.y, p.z, p.r, s)); } pools.end();
 }
 const holder = (m) => m.m.k === 'relief' ? 1 : m.m.k === 'mosaic' ? .97 : .94;
 function freeMural(m) { if (m.mesh) { scene.remove(m.mesh); m.mesh.material.map.dispose(); m.mesh.material.dispose(); m.mesh.geometry.dispose(); m.mesh = null; } }
@@ -140,7 +157,7 @@ function stepDoors(dt, cx, cz, R) {
 }
 const WIDE = /wolf|lizard$|squid|jelly|centipede|spider|dragon|salamander|setbeast|frog|cephalopod|xorn|achaierai|selenite|c_lion|kaliyani/, BODILESS = /ghost|wraith|shadow|fish/;
 function drawMobs(t, cx, cz, R) {
-  mobs.begin(); shade.begin(); let n = 0; const add = (a, name, seed, x, y, z, yaw, s, fly, ph, walk) => { const stat = /petrif/i.test(name), k = `${a}|${(name || '').slice(0, 40)}|${seed % 3}`; let yy = y, rz = 0, rx = 0; if (!stat) { if (fly || a === 'fish') yy += (a === 'fish' ? .2 : 5.2) + Math.sin(t * 1.7 + ph) * .5; else if (a === 'ghost') yy += Math.sin(t + ph) * .3; else if (walk) { yy += Math.abs(Math.sin(t * 6 + ph)) * .14; rz = Math.sin(t * 6 + ph) * .035; } else { rz = Math.sin(t * 1.1 + ph) * .012; rx = Math.sin(t * .8 + ph * 2) * .012; yaw += Math.sin(t * .35 + ph) * .1; } } const lo = mode !== 'walk' || (x - cx) ** 2 + (z - cz) ** 2 > (s > 1.4 ? 5200 : 2300) * Q.far ** 2; mobs.add(lo ? k + '~' : k, () => lo ? thin(being(a, name, seed % 3, true), FAR_TRIS) : being(a, name, seed % 3, false), mtx(x, yy, z, yaw, s, s * (stat || walk ? 1 : 1 + Math.sin(t * 1.6 + ph) * .008), s, rx, rz)); n++; };
+  mobs.begin(cx, cz); shade.begin(); let n = 0; const add = (a, name, seed, x, y, z, yaw, s, fly, ph, walk) => { const stat = /petrif/i.test(name), k = `${a}|${(name || '').slice(0, 40)}|${seed % 3}`; let yy = y, rz = 0, rx = 0; if (!stat) { if (fly || a === 'fish') yy += (a === 'fish' ? .2 : 5.2) + Math.sin(t * 1.7 + ph) * .5; else if (a === 'ghost') yy += Math.sin(t + ph) * .3; else if (walk) { yy += Math.abs(Math.sin(t * 6 + ph)) * .14; rz = Math.sin(t * 6 + ph) * .035; } else { rz = Math.sin(t * 1.1 + ph) * .012; rx = Math.sin(t * .8 + ph * 2) * .012; yaw += Math.sin(t * .35 + ph) * .1; } } const lo = mode !== 'walk' || (x - cx) ** 2 + (z - cz) ** 2 > (s > 1.4 ? 5200 : 2300) * Q.far ** 2; mobs.add(lo ? k + '~' : k, () => ({ a, name, seed: seed % 3, lo }), mtx(x, yy, z, yaw, s, s * (stat || walk ? 1 : 1 + Math.sin(t * 1.6 + ph) * .008), s, rx, rz)); n++; };
   const under = (a, x, y, z, s, fly, c) => { if (mode === 'walk' && !BODILESS.test(a) && (x - cx) ** 2 + (z - cz) ** 2 < 110 ** 2) shade.add(x, y, z, (WIDE.test(a) ? 3.2 : 1.6) * s * (fly ? .7 : 1), c.away, fly ? 0 : c.k); };
   for (const p of L.J.npcs) if (Math.abs(p[0] - cx) < R && Math.abs(p[2] - cz) < R) under(p[4], p[0], p[1], p[2], p[5], p[8], p._sh ||= castFrom(L.J.lights, p[0], p[1], p[2])), add(p[4], p._n ??= p[6] || nameNear(p), p[9], p[0], p[1], p[2], p[3], p[5], p[8], p[9], false);
   for (const [x, y, z, yaw, m, g] of wander.each()) if (Math.abs(x - cx) < R && Math.abs(z - cz) < R) under(m.u.a, x, y, z, m.s, m.u.f, castFrom(L.J.lights, x, y, z)), add(m.u.a, m.u.n, m.seed, x, y, z, yaw, m.s, m.u.f, m.seed * 2 + m.s * 9, g.move); mobs.end(); shade.end(); return n;
@@ -278,11 +295,13 @@ function render(dt, still) {
     sound.tick(dt, L, me, wander);
     acc += dt; if (acc > .2 || !dt) { acc = 0; stepSigns(); explore(); prompt(); drawMap($('mini'), false); }
   } else { U.uBake.value = U.uAo.value = U.uLampK.value = 0; orbit(); if (mode === 'god') { if (last[0] === 1e9 || Math.hypot(god.x - last[0], god.z - last[1]) > 60) { last = [god.x, god.z]; refreshProps(god.x, god.z, coarse ? 260 : 500); } drawMobs(clock, god.x, god.z, coarse ? 260 : 500); stepDoors(dt, god.x, god.z, coarse ? 200 : 400); } }
+  builder.sync = !app.run && !app.useWorker; builder.pump(); stepWays(builder.sync ? 1e9 : 3); // tests stop the loop and want everything at once
   if (still) return; renderer.render(scene, cam); if (mode === 'walk' && !L.J.sky) hand.draw(renderer, cam.aspect, dt, clock, me, app.moving, store.bright); if (mode !== 'walk') drawLabels();
 }
 function orbit() { god.po = Math.min(1.5, Math.max(.08, god.po)); god.d = Math.min(8000, Math.max(25, god.d)); const s = Math.sin(god.po); cam.position.set(god.x + Math.sin(god.az) * s * god.d, god.y + Math.cos(god.po) * god.d, god.z + Math.cos(god.az) * s * god.d); cam.lookAt(god.x, god.y, god.z); }
+app.builder = builder; app.ready3d = ready; app.showMeter = (on) => { store.fps = on; save(); meter.show(on); };
 app.setQuality = (v) => { store.quality = v; save(); quality.set(v); last[0] = 1e9; for (const m of murals) freeMural(m); }; app.render = render; app.openLevel = openLevel; app.setMode = setMode; app.drawMap = drawMap; app.loadGM = loadGM; app.setGM = async (on) => { store.gm = on; save(); document.body.dataset.role = on ? 'gm' : 'player'; for (const d of doors) if (d.obj) { scene.remove(d.obj); d.obj = null; } if (!on && mode !== 'walk') setMode('walk'); if (on) await loadGM(); if (room >= 0 && mode === 'walk') enter(room); }; app.travel = async (key, p) => { if (key !== L.key) await openLevel(key, p); else jump(p); if (mode !== 'walk') { mode = 'god'; setMode('god'); } }; app.enter = () => { if (room >= 0 && mode === 'walk') enter(room); }; app.save = save; app.jump = jump; app.tap = tap; app.can = can; app.scene = scene; app.renderer = renderer; app.THREE = { Scene: THREE.Scene, PerspectiveCamera: THREE.PerspectiveCamera, Color: THREE.Color, Vector3: THREE.Vector3, Mesh: THREE.Mesh, BoxGeometry: THREE.BoxGeometry, MeshLambertMaterial: THREE.MeshLambertMaterial, HemisphereLight: THREE.HemisphereLight, DirectionalLight: THREE.DirectionalLight, WebGLRenderTarget: THREE.WebGLRenderTarget }; /* for the test scripts */ app.being = being; app.thin = thin; app.prop = prop; app.things = things; app.cam = cam; app.ray = ray; app.counts = () => ({ info: renderer.info.render, doors: doors.length });
-let t0 = 0, last_ = 0; app.run = true; function loop(t) { const dt = Math.min(.05, (t - t0) / 1000 || 0); t0 = t; if (app.run && !busy && !document.hidden) { if (mode === 'walk') quality.tick((t - last_) / 1000); render(dt); } last_ = t; requestAnimationFrame(loop); }
+let t0 = 0, last_ = 0; app.run = true; function loop(t) { const dt = Math.min(.05, (t - t0) / 1000 || 0); t0 = t; if (app.run && !busy && !document.hidden) { if (mode === 'walk') quality.tick((t - last_) / 1000); const a = performance.now(); render(dt); meter.tick(t - last_, performance.now() - a, quality.name); } else meter.skip = 2; last_ = t; requestAnimationFrame(loop); }
 setInterval(() => { if (app.dirty) { app.dirty = false; store.pos = [me.x, me.y, me.z]; save(); } }, 4000); addEventListener('pagehide', () => { store.pos = [me.x, me.y, me.z]; save(); });
 
 // ---------- touch, mouse, keys ----------
@@ -301,6 +320,6 @@ const KEY = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'q', ArrowRight: 'e', Key
 addEventListener('keydown', (e) => { if (e.target.matches?.('input,select,textarea')) return; if (KEY[e.code]) { input.keys.add(KEY[e.code]); if (mode === 'walk') e.preventDefault(); } input.run = e.shiftKey; if (e.code === 'Space' && mode === 'walk' && e.target === document.body) { e.preventDefault(); app.leap(); } if (e.repeat) return; if (/^Digit[1-4]$/.test(e.code)) app.act(+e.code[5] - 1); if (e.code === 'KeyE' || e.code === 'Enter' && e.target === document.body) app.act(); if (e.code === 'KeyG') setMode(mode === 'walk' ? 'god' : 'walk'); if (e.code === 'KeyM') ui.map(); if (e.code === 'Escape') ui.closeMenus(); });
 addEventListener('keyup', (e) => { if (KEY[e.code]) input.keys.delete(KEY[e.code]); input.run = e.shiftKey; }); addEventListener('blur', () => input.keys.clear());
 
-(async () => { await lodReady; try { index = app.index = await (await fetch('data/index.json')).json(); } catch { ui.fail('The dungeon data did not load. If you opened this file directly, serve the folder from a web server instead.'); return; } document.body.dataset.role = store.gm ? 'gm' : 'player'; ui.init(app); const h = decodeURIComponent(location.hash.slice(1)), t = h && index.flatMap((l) => l.r.map((r) => [l.k, r])).find(([, r]) => r[0] === h); if (t) await openLevel(t[0], [t[1][2], t[1][3], t[1][4]]); else if (!store.started) await app.goPlace(0); // a first visit opens on a famous view; after that, where you left off
+(async () => { await lodReady; try { index = app.index = await (await fetch('data/index.json')).json(); } catch { ui.fail('The dungeon data did not load. If you opened this file directly, serve the folder from a web server instead.'); return; } document.body.dataset.role = store.gm ? 'gm' : 'player'; ui.init(app); meter.show(!!store.fps); const h = decodeURIComponent(location.hash.slice(1)), t = h && index.flatMap((l) => l.r.map((r) => [l.k, r])).find(([, r]) => r[0] === h); if (t) await openLevel(t[0], [t[1][2], t[1][3], t[1][4]]); else if (!store.started) await app.goPlace(0); // a first visit opens on a famous view; after that, where you left off
   else await openLevel(index.some((l) => l.k === store.level) ? store.level : 'AV', store.pos);
   if (L) { store.started = 1; save(); } app.ready = true; requestAnimationFrame(loop); })();

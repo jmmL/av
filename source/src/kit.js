@@ -71,7 +71,7 @@ export class Kit {
     return this;
   }
   geo() {
-    const g = new THREE.BufferGeometry(), F = (a, b, n) => new THREE.Float32BufferAttribute(b.length ? a.concat(b) : a, n), s = this.p.length / 3, l = this.leafP.length / 3; g.setAttribute('position', F(this.p, this.leafP, 3)); g.setAttribute('normal', F(this.n, this.leafN, 3)); g.setAttribute('color', F(this.c, this.leafC, 3)); g.setAttribute('aux', F(this.a, this.leafA, 3));
+    const g = new THREE.BufferGeometry(), F = (a, b, n) => { const o = new Float32Array(a.length + b.length); o.set(a); if (b.length) o.set(b, a.length); return new THREE.BufferAttribute(o, n); }, s = this.p.length / 3, l = this.leafP.length / 3; g.setAttribute('position', F(this.p, this.leafP, 3)); g.setAttribute('normal', F(this.n, this.leafN, 3)); g.setAttribute('color', F(this.c, this.leafC, 3)); g.setAttribute('aux', F(this.a, this.leafA, 3));
     g.addGroup(0, s, 0); if (l) g.addGroup(s, l, 1); return g;
   }
 }
