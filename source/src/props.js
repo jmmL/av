@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Kit, mix, rng } from './kit.js';
 import { head, humanoid, tri } from './beings.js';
 import { statue } from './figures.js';
+import { fitting } from './icons.js';
 export const MAT = { wood: '#7a5634', oak: '#6e4a2a', ebony: '#2c2422', stone: '#8f8a7f', marble: '#d9d4c8', granite: '#77767a', basalt: '#3c3c42', obsidian: '#1f1d26', limestone: '#c2b596', sandstone: '#b99a68', alabaster: '#e8dfce', porphyry: '#6a3440', slate: '#545a62', onyx: '#26232a', jade: '#5a9a78', bronze: '#8f6a34', brass: '#b08a3c', copper: '#a5623a', iron: '#55575c', steel: '#8a9098', gold: '#d2a53a', silver: '#b8bcc2', lead: '#60646c', bone: '#d9d0b8', ivory: '#e6dcc0', crystal: '#a9cfe0', glass: '#a9c8c8', clay: '#a5673f', leather: '#6a4426', cloth: '#7a3b36', metal: '#7a7c80', ceramic: '#b07a52', wicker: '#a5834e' };
 const COL = { red: '#9a3226', crimson: '#8a1e26', scarlet: '#a82a22', green: '#48703a', blue: '#365a90', azure: '#4a86b8', purple: '#5c3a78', violet: '#5c3a78', yellow: '#c8a63e', golden: '#c89a34', gold: '#c89a34', gilded: '#c89a34', black: '#24222a', white: '#e4ded0', grey: '#85858a', gray: '#85858a', brown: '#6a4a2e', orange: '#b8682a', pink: '#c08a8a', silver: '#b8bcc2', bronze: '#8f6a34', ochre: '#b8863a' };
 const tone = (p, d) => MAT[p.mt] || COL[p.co] || MAT[d] || d;
@@ -14,6 +15,7 @@ const KIND = { table: 1, desk: 1, chair: 1, bench: 1, workbench: 1, bookcase: 1,
 export function prop(p, lo = false) {
   const k = new Kit(lo), R = rng(Math.abs(Math.round(p.x * 7 + p.z * 13)) % 3 + 11), h = Math.round((p.h || 0) * 2) / 2, L = Math.round((p.L || 0) * 2) / 2, W = Math.round((p.W || 0) * 2) / 2, st = '#8f8a7f', wd = tone(p, 'wood'), dk = mix(wd, '#000', .3), r = (a, b) => a + R() * (b - a);
   k.t = OF[p.mt] ?? KIND[p.t] ?? 0; const base = k.t;
+  if (fitting(k, p, { R, h, L, W, fire, lo })) return k.geo();
   switch (p.t) {
     case 'pilaster': { const c = p.c ? '#' + new THREE.Color(`rgb(${p.c.join(',')})`).getHexString() : '#8f8a7f', H = h || 10; k.t = 0; k.box(c, 2.3, .5, .95, 0, 0, .3); k.box(mix(c, '#fff', .06), 2.05, .35, .8, 0, .5, .25); k.box(c, 1.7, H - 2, .6, 0, .85, .2); if (!lo) for (const x of [-.45, 0, .45]) k.box(mix(c, '#000', .16), .16, H - 3.4, .66, x, 1.5, .2); k.box(mix(c, '#fff', .06), 2, .4, .8, 0, H - 1.2, .25); k.box(c, 2.4, .8, 1.05, 0, H - .8, .3); break; }
     case 'globe': { const c = p.co || '#fff0c8', H = p.H || 10; k.t = 2; k.cyl('#8f6a34', .03, .03, Math.max(.2, H - h - .5), 0, h + .5, 0, 6); k.cyl('#8f6a34', .22, .1, .2, 0, h + .42, 0, 10); k.t = 6; k.ball(c, .48, .48, .48, 0, h, 0); k.t = 2; k.ring('#8f6a34', .5, .035, 0, h, 0, Math.PI / 2, 0, 20); break; }

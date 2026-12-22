@@ -4,7 +4,7 @@ import { mix, rng, hash } from './kit.js';
 import { head } from './beings.js';
 import { parse, pose, garment } from './spec.js';
 const PI = Math.PI, GOLD = '#d2a53a', IVORY = '#e8dfc4';
-export const STONE = { limestone: '#c4b595', granite: '#85817e', basalt: '#47464c', onyx: '#2b2730', marble: '#dad6cc', sandstone: '#bc9a66', bronze: '#8d6a36', brass: '#b08a3c', copper: '#a5623a', gold: '#d2a53a', silver: '#bfc3c8', ivory: '#e4dabc', soapstone: '#77807a', obsidian: '#25222c', ironwood: '#3c2c24', iron: '#5a5c62', painted: '#c9b890', setgold: '#857871', goldmarble: '#dcd4be', marbleebony: '#d6d2c8', marblegold: '#dcd6c4', varuda: '#8a5c38', blackyellow: '#26242a', porphyry: '#7d3b3f', redgranite: '#96635a' };
+export const STONE = { limestone: '#c4b595', granite: '#85817e', basalt: '#47464c', onyx: '#2b2730', marble: '#dad6cc', sandstone: '#bc9a66', bronze: '#8d6a36', brass: '#b08a3c', copper: '#a5623a', gold: '#d2a53a', silver: '#bfc3c8', ivory: '#e4dabc', soapstone: '#77807a', obsidian: '#25222c', ironwood: '#3c2c24', iron: '#5a5c62', painted: '#c9b890', setgold: '#857871', setpaint: '#c9b890', paintedark: '#c9b890', goldmarble: '#dcd4be', marbleebony: '#d6d2c8', marblegold: '#dcd6c4', varuda: '#8a5c38', blackyellow: '#26242a', porphyry: '#7d3b3f', redgranite: '#96635a' };
 const METAL = new Set(['bronze', 'brass', 'copper', 'gold', 'silver', 'iron']);
 export function statue(k, code, H, mt = 'limestone') {
   const f = parse(code), R = rng(hash(code) % 9999), c = STONE[mt] || STONE.limestone, dk = mix(c, '#000', .2), finish = METAL.has(mt) ? 2 : mt === 'obsidian' ? 7 : mt === 'ironwood' ? 1 : 0;
@@ -14,7 +14,7 @@ export function statue(k, code, H, mt = 'limestone') {
   if (!own) { const w = niche ? Math.max(1.6, H * .55) : f.creature && /kauket|maw|slug|salamander|croc|serpent|dragon|wormidol/.test(f.head) ? wide * 1.3 : wide; k.box(dk, w * 1.12, bs * .22, w * 1.12); k.box(c, w * .96, bs * .56, w * .96, 0, bs * .2); k.box(dk, w * 1.06, bs * .24, w * 1.06, 0, bs * .76);
     if (H > 12) { for (const z of [1, -1]) for (let i = -2; i <= 2; i++) k.box(i % 2 ? GOLD : mix(c, '#000', .35), w * .09, bs * .3, .06, i * w * .16, bs * .34, z * w * .485); } }
   // carved in one stone: every part takes its colour, unless the statue is painted
-  const painted = mt === 'painted' || f.colour && mt === 'painted';
+  const painted = mt === 'painted' || mt === 'setpaint' || mt === 'paintedark';
   if (!painted) { k.mono = c; k.monoT = finish; }
   k.push(0, own ? 0 : bs, 0);
   const tall = H - (own ? 0 : bs);
@@ -27,7 +27,7 @@ const inlay = (k, fn, t = 2) => { const m = k.mono, was = k.t; k.mono = null; k.
 const TOP = { pschent: 1.75, nemes: 1.15, disc: 1.8, feather: 2.1, hat: 1.55, crown: 1.2, ishat: 1.45, horns: 1.7, helm: 1.2, crest: 1.45, anktop: 1.7 };
 function figure(k, f, H, o) {
   const P = pose(f), { c, painted, g } = o, t = (x) => f.tags.has(x), B = t('fat') ? 1.35 : ['troll'].includes(f.head) ? 1.4 : f.head === 'dwarf' ? 1.25 : ['woman'].includes(f.head) ? .88 : 1;
-  const skin = painted ? (f.head === 'woman' ? '#d29a70' : f.head === 'heqeti' || f.head === 'troll' ? '#6a7c50' : '#a9693f') : c, cl = painted ? f.colour || ({ robe: '#e8dfc8', gown: '#d9d2c0', toga: '#ece6d8', armor: '#a8813c', kilt: '#e6dcc0', cloak: '#3f5a44' }[g] || '#8a7a58') : mix(c, '#fff', .07), cl2 = painted ? '#9c3b26' : mix(c, '#000', .14), hair = painted ? (t('redhair') ? '#9a3a1a' : '#241a14') : mix(c, '#000', .22);
+  const skin = painted ? (o.mt === 'setpaint' ? '#8a5530' : o.mt === 'paintedark' ? '#2a2428' : f.head === 'woman' ? '#d29a70' : f.head === 'heqeti' || f.head === 'troll' ? '#6a7c50' : '#a9693f') : c, cl = painted ? o.mt === 'setpaint' ? '#d8b030' : f.colour || ({ robe: '#e8dfc8', gown: '#d9d2c0', toga: '#ece6d8', armor: '#a8813c', kilt: '#e6dcc0', cloak: '#3f5a44' }[g] || '#8a7a58') : mix(c, '#fff', .07), cl2 = painted ? '#9c3b26' : mix(c, '#000', .14), hair = painted ? (t('redhair') ? '#9a3a1a' : '#241a14') : mix(c, '#000', .22);
   const man = /^(man|woman|king|knight|dwarf|hood|boarhead)$/.test(f.head) || !f.head;
   // height: the crown of the head and whatever stands on it reach the figure's full height
   const extra = Math.max(0, ...[...f.tags].map((x) => TOP[x] || 0)), spear = f.has('spear', 'staff', 'glaive', 'trident', 'was', 'canopy'), headTop = P.S + .28 + (g === 'bust' ? 0 : .97), full = g === 'bust' ? 2.2 : P.lie ? 6 : Math.max(headTop + extra * .75, t('raise') ? P.S + 1.8 : 0, spear ? 7.2 : 0, P.seat ? 4.6 : 6), s = H / full;
@@ -92,7 +92,7 @@ function figure(k, f, H, o) {
   if (t('wings') || f.head === 'demon') wings(k, o.dk, S);
   holds(k, f, hands, { ...o, P, S, skin, cl, cl2, painted });
   // ---- head ----
-  if (!t('headless')) { k.push(0, S + .25, lean + (lean > .5 ? .15 : 0), 0, f.head === 'man' || !f.head ? 1.02 : 1.14, t('brood') || t('bow') || t('kneel') && !t('offer') ? .25 : t('sing') ? -.2 : 0); headOf(k, f, 1, skin, hair, { ...o, cl, cl2 }); k.pop(); }
+  if (!t('headless')) { k.push(0, S + .25, lean + (lean > .5 ? .15 : 0), 0, f.head === 'man' || !f.head ? 1.02 : 1.14, t('brood') || t('bow') || t('kneel') && !t('offer') ? .25 : t('sing') ? -.2 : 0); headOf(k, f, 1, o.mt === 'setpaint' ? '#1b191e' : skin, hair, { ...o, cl, cl2 }); if (o.mt === 'setpaint') inlay(k, () => { for (const x of [-1, 1]) k.ball('#2aa0e8', .085, .06, .05, x * .17, .48, .3); }, 7); if (t('jade')) inlay(k, () => { for (const x of [-1, 1]) k.ball('#35c080', .095, .095, .075, x * .2, .47, .18); }, 7); k.pop(); }
   else { k.rock(c, .2, .09, .2, 0, S + .36, lean, 3); }
   k.pop();
 }
@@ -126,7 +126,7 @@ function headOf(k, f, s, skin, hair, o) {
   const gold = (fn) => painted || gilt ? inlay(k, () => fn(GOLD), 2) : fn(mix(c, '#fff', .05));
   if (t('hat') && (h !== 'man' && h !== '' || painted)) { k.cyl(painted ? '#e8e0cc' : mix(c, '#fff', .05), .34, .31, .72, 0, .72, -.05, 20); gold((g) => k.ring(g, .34, .04, 0, .76, -.05, PI / 2, 0, 22)); }
   if (t('pschent')) { gold(() => {}); k.cyl(painted ? '#a03426' : c, .34, .39, .42, 0, .72, -.04, 18); k.box(painted ? '#a03426' : c, .34, .8, .12, 0, .9, -.36, -.18); k.loft(painted ? '#ece4d2' : mix(c, '#fff', .1), [[0, 1.05, -.06, .27, .27], [0, 1.35, -.08, .26, .26], [0, 1.75, -.14, .13, .13], [0, 1.95, -.17, .12, .12], [0, 2.02, -.18, .02, .02]], 16); gold((g) => k.limb(g, [0, .8, .34], [0, 1.12, .44], .05, .035)); }
-  if (t('nemes')) { const nc = painted ? '#d6b23c' : mix(c, '#fff', .05); k.loft(nc, [[0, .55, -.02, .37, .4], [0, .82, -.05, .34, .36], [0, .98, -.06, .14, .16]], 18); for (const x of [-1, 1]) { k.loft(nc, [[x * .33, .68, -.05, .08, .26], [x * .47, .2, -.08, .1, .24], [x * .42, -.28, .08, .13, .08]], 12, { fold: .08, n: 6 }); } k.loft(nc, [[0, .5, -.34, .3, .1], [0, -.2, -.36, .18, .08]], 10); gold((g) => k.limb(g, [0, .72, .36], [0, 1, .46], .05, .03)); }
+  if (t('nemes')) { const nc = painted ? (o.mt === 'setpaint' ? '#5c2a8a' : '#d6b23c') : mix(c, '#fff', .05); k.loft(nc, [[0, .55, -.02, .37, .4], [0, .82, -.05, .34, .36], [0, .98, -.06, .14, .16]], 18); for (const x of [-1, 1]) { k.loft(nc, [[x * .33, .68, -.05, .08, .26], [x * .47, .2, -.08, .1, .24], [x * .42, -.28, .08, .13, .08]], 12, { fold: .08, n: 6 }); } k.loft(nc, [[0, .5, -.34, .3, .1], [0, -.2, -.36, .18, .08]], 10); gold((g) => k.limb(g, [0, .72, .36], [0, 1, .46], .05, .03)); }
   if (t('disc')) { const y = h === 'ibis' ? 1.3 : 1.4; gold((g) => { k.push(0, y, -.05); k.ball(g, .42, .42, .07); if (h === 'ibis') { const P = []; for (let i = 0; i <= 10; i++) { const a = PI * (1.15 + .7 * i / 10); P.push([Math.cos(a) * .6, Math.sin(a) * .42 - .02]); } for (let i = 0; i < 10; i++) k.limb(g, [...P[i], 0], [...P[i + 1], 0], .075 - Math.abs(i - 5) * .011, .075 - Math.abs(i - 4) * .011); } k.pop(); }); }
   if (t('feather')) gold((g) => { k.loft(g, [[0, .9, -.08, .06, .03], [0, 1.4, -.1, .2, .04], [0, 2.1, -.14, .26, .045], [0, 2.45, -.24, .14, .03], [0, 2.52, -.32, .02, .02]], 12); k.limb(g, [0, .9, -.04], [0, 2.3, -.12], .03, .015); });
   if (t('horns')) gold((g) => { for (const x of [-1, 1]) { k.limb(g, [x * .2, .85, -.04], [x * .55, 1.35, -.06], .09, .06); k.limb(g, [x * .55, 1.35, -.06], [x * .42, 1.95, -.08], .06, .015); } k.ball(g, .32, .32, .07, 0, 1.4, -.07); });

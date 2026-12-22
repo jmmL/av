@@ -98,8 +98,9 @@ function breathe(dt) { const o = L.at(me.p, me.x, me.z, tmpC); if (L.J.sky || !o
 
 // ---------- props, murals, doors, creatures ----------
 const mtx = (x, y, z, r, sx, sy = sx, sz = sx, rx = 0, rz = 0) => M4.compose(V3.set(x, y, z), Q4.setFromEuler(E3.set(rx, r, rz)), S3.set(sx, sy, sz));
+const BIG = { colossus: 250, facepillar: 120, eyeoval: 150, rib: 90, wainscot: 70, dais3: 110, lilypool: 90, sunken: 90 };
 function refreshProps(cx, cz, R) {
-  pools.begin(); for (const p of L.J.props) { if (Math.abs(p.x - cx) > R || Math.abs(p.z - cz) > R) continue; if (mode !== 'walk' && (p.t === 'web' || p.t === 'stalactite')) continue; const s = p.s || 1, lo = mode !== 'walk' || Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > (p.t === 'tree' ? 110 : p.t === 'column' ? 70 : 52) * Q.far; pools.add((p._k ||= propKey(p)) + (lo ? '~' : ''), () => lo ? thin(prop(p, true), PROP_TRIS) : prop(p, false), p.t === 'column' ? mtx(p.x, p.y, p.z, p.r, s, 1, s) : mtx(p.x, p.y, p.z, p.r, s)); } pools.end();
+  pools.begin(); for (const p of L.J.props) { if (Math.abs(p.x - cx) > R || Math.abs(p.z - cz) > R) continue; if (mode !== 'walk' && (p.t === 'web' || p.t === 'stalactite')) continue; const s = p.s || 1, lo = mode !== 'walk' || Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > (p.t === 'tree' ? 110 : p.t === 'column' ? 70 : BIG[p.t] || 52) * Q.far; pools.add((p._k ||= propKey(p)) + (lo ? '~' : ''), () => lo ? thin(prop(p, true), PROP_TRIS) : prop(p, false), p.t === 'column' ? mtx(p.x, p.y, p.z, p.r, s, 1, s) : mtx(p.x, p.y, p.z, p.r, s)); } pools.end();
 }
 const holder = (m) => m.m.k === 'relief' ? 1 : m.m.k === 'mosaic' ? .97 : .94;
 function freeMural(m) { if (m.mesh) { scene.remove(m.mesh); m.mesh.material.map.dispose(); m.mesh.material.dispose(); m.mesh.geometry.dispose(); m.mesh = null; } }
@@ -147,7 +148,7 @@ function drawMobs(t, cx, cz, R) {
 const nameNear = (p) => { const i = L.J.npcs.indexOf(p); for (let j = i; j >= 0; j--) if (L.J.npcs[j][7] === p[7] && L.J.npcs[j][4] === p[4] && L.J.npcs[j][6]) return L.J.npcs[j][6]; return ''; };
 
 // ---------- walking ----------
-const input = { f: 0, s: 0, run: false, keys: new Set() }, SOLID = { column: 1, statue: 1.6, altar: 2.4, sarcophagus: 2.4, throne: 1.8, fountain: 3.6, well: 2.4, obelisk: 1.4, table: 1.7, bookcase: 1.4, cabinet: 1.2, machine: 1.8, tank: 1.7, forge: 2, cauldron: 1.2, brazier: .8, pedestal: 1, basin: 1.4, barrel: .9, crate: 1.2, cage: 2.2, tent: 0, orb: .8, tree: 1.2 };
+const input = { f: 0, s: 0, run: false, keys: new Set() }, SOLID = { column: 1, statue: 1.6, altar: 2.4, sarcophagus: 2.4, throne: 1.8, fountain: 3.6, well: 2.4, obelisk: 1.4, table: 1.7, bookcase: 1.4, cabinet: 1.2, machine: 1.8, tank: 1.7, forge: 2, cauldron: 1.2, brazier: .8, pedestal: 1, basin: 1.4, barrel: .9, crate: 1.2, cage: 2.2, tent: 0, orb: .8, tree: 1.2, block: 1 };
 function can(x, z) { // returns the new floor, or a reason not to go there
   let o = L.at(me.p, x, z); if (!o) return 'wall'; const h = top(x, z, o.h), f = o.f, was = L.at(me.p, me.x, me.z, tmpB), wf = was ? was.f : 0, dy = h - me.y;
   if (me.air ? dy > 2.2 : Math.abs(dy) > ((f | wf) & 4 ? 13 : STEP)) return dy; for (let i = 0; i < 8; i++) { const q = L.at(me.p, x + Math.cos(i * .785) * RAD, z + Math.sin(i * .785) * RAD, tmpC); if (!q || shutOff(h, o.reg[1], q)) return 'wall'; }
