@@ -30,7 +30,7 @@ Player mode shows only what you have found. GM mode adds a god view, the whole m
 - `data/`: one compressed file per level, with shapes, furniture and creatures. Creature labels and room summaries are our own words.
 - `audio/`: creature sounds and three music pieces synthesised for this project by `source/sound.py` (the chatter is nonsense syllables, not recordings or words), plus the recorded area sounds, door noises, echo, waterfall and Scott Buckley's music listed under Credits.
 - `tex/`: textures (some generated, some from CC0 scans), as KTX2 for the graphics chip with JPEG fallbacks.
-- `models/`: CC0 scanned furniture, urns, a bust and a rat, made smaller for phones; and textured people (`p-*`) built in Blender from CC0 MakeHuman and Poly Haven assets (`source/people2.py`).
+- `models/`: CC0 scanned furniture, urns, a bust and a rat, made smaller for phones; and textured people and creatures (`p-*`) built in Blender from CC0 MakeHuman, Poly Haven and Mint assets (`source/people2.py`, `source/creatures.py`, `source/heads.py`, `source/mint.py`).
 - `basis/`: the Basis Universal transcoder that unpacks KTX2, copied from three.js (Apache 2.0).
 - `source/`: the page's JavaScript. Run `npm install` and `npm run build` in that folder to rebuild `app.js`.
 
@@ -51,6 +51,8 @@ Settings has a Graphics choice. Automatic follows the frame rate of the device.
 Everything below is CC0.
 
 **MakeHuman** (makehumancommunity.org): base body and shape targets (MPFB data), skins, hair, eyes and clothes from its CC0 asset packs, used for the people.
+
+**Mint** (mint.gg/free-3d-models, listed there as CC0): the dog, goat, sheep, rat and pig models used for the beastmen's heads, and the troll (cave-troll), mummy (bandaged-mummy) and wolf spider.
 
 **Poly Haven** (polyhaven.com)
 - Fabrics and leather for the people: rough_linen, wool_boucle, brown_leather.
