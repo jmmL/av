@@ -40,7 +40,8 @@ void finish(inout vec3 col) {
   else if (t == 5) { col *= .7 + .5 * f.r; gRough = .8; gBump = .03; }
   else if (t == 6) { gGlow = 1.; gBump = 0.; }
   else if (t == 7) { gRough = .1; gMetal = .1; gBump = 0.; col *= .85 + .3 * n.r; }
-  else { float g = texture2D(uNoise, uv * vec2(1.6, .5)).b; col *= .56 + .62 * g + .24 * (n.r - .5); gBump = .06; gRough = .95; }
+  else if (t == 9) { gRough = .56; gBump = 0.; col *= .82 + .36 * n.r; }
+  else { float g = texture2D(uNoise, uv * vec2(1.6, .5)).b; col *= .87 + .14 * g + .14 * (n.r - .5); gBump = .009; gRough = .95; }
   gUv = uv; gDx = dFdx(uv); gDy = dFdy(uv);
 }`).replace('#include <color_fragment>', '#include <color_fragment>\nfinish(diffuseColor.rgb);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')
       .replace('#include <normal_fragment_maps>', `{ float far = clamp(1.3 - length(vViewPosition) / 45., 0., 1.) * uRelief; if (far > 0. && gBump > 0.) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1), h0 = grain(gUv); vec2 dh = clamp(vec2(grain(gUv + gDx) - h0, grain(gUv + gDy) - h0), -.25, .25) * gBump * 2. * far; vec3 g = sign(dt) * (dh.x * r1 + dh.y * r2); normal = normalize(abs(dt) * normal - g); } }`).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * gGlow * .9;');
