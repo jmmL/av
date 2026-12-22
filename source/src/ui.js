@@ -11,7 +11,7 @@ export const ui = {
   init(a) {
     app = a; const S = app.store;
     $('bMap').onclick = $('mini').onclick = () => ui.map(); $('bGod').onclick = () => app.setMode(app.mode === 'walk' ? 'god' : 'walk'); $('bAll').onclick = () => app.setMode(app.mode === 'all' ? 'god' : 'all'); $('bJournal').onclick = () => { if (open('journal')) ui.journal(); }; $('bSet').onclick = () => open('settings'); $('bFind').onclick = () => { if (open('find')) { ui.search(''); if (matchMedia('(pointer: fine)').matches) $('q').focus(); } };
-    document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => ui.closeMenus(); }); $('prompt').onclick = () => app.act(); $('walkHere').onclick = () => { $('card').hidden = true; app.walkHere(); };
+    document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => ui.closeMenus(); }); $('jump').addEventListener('pointerdown', (e) => { e.preventDefault(); app.leap(); }); $('walkHere').onclick = () => { $('card').hidden = true; app.walkHere(); };
     $('cardMore').onclick = () => { const o = $('card').classList.toggle('open'); $('cardMore').setAttribute('aria-expanded', o); $('cardMore').textContent = o ? 'Less' : 'More'; }; $('cardX').onclick = () => { $('card').hidden = true; };
     $('q').oninput = (e) => ui.search(e.target.value);
     const b = $('bright'); b.value = S.bright; b.oninput = () => { S.bright = +b.value; app.save(); }; const g = $('gm'); g.checked = S.gm; g.onchange = () => app.setGM(g.checked); const f = $('full'); f.checked = !!S.fullmap; f.onchange = () => { S.fullmap = f.checked; app.save(); }; const m = $('mobs'); m.onchange = () => { app.showMobs = m.checked; };
@@ -21,8 +21,8 @@ export const ui = {
   },
   loading(t) { $('load').hidden = !t; if (t) $('loadT').textContent = t; }, fail(t) { $('load').hidden = false; $('loadT').textContent = t; $('load').classList.add('bad'); },
   level(l, n) { $('levelName').textContent = l.n; ui.count(n, l.r.length); }, count(n, of) { $('found').textContent = `${n} of ${of} rooms found`; },
-  mode(m) { $('bGod').textContent = m === 'walk' ? 'God view' : 'Walk'; $('bAll').setAttribute('aria-pressed', m === 'all'); if (m !== 'walk') { $('card').hidden = true; ui.prompt(null); } },
-  prompt(t) { const p = $('prompt'); p.hidden = !t; if (t && p._t !== t) $('promptT').textContent = p._t = t; },
+  mode(m) { $('bGod').textContent = m === 'walk' ? 'God view' : 'Walk'; $('bAll').setAttribute('aria-pressed', m === 'all'); if (m !== 'walk') { $('card').hidden = true; ui.prompt([]); } },
+  prompt(list) { const b = $('acts'), key = list.join('|'); b.hidden = !list.length; if (b._k === key) return; b._k = key; b.replaceChildren(...list.map((t, i) => { const e = el('button'); e.append(el('span', '', t)); if (!i) { e.id = 'prompt'; e.firstChild.id = 'promptT'; } e.onclick = () => app.act(i); return e; })); },
   banner(a, b, strong) { const e = $('banner'); $('bnA').textContent = a; $('bnB').textContent = b; e.hidden = false; e.classList.remove('go_'); void e.offsetWidth; e.classList.add('go_'); clearTimeout(ui._b); ui._b = setTimeout(() => { e.hidden = true; }, strong ? 6000 : 3500); },
   card(r, text, gm, first, picked, quiet) { const c = $('card'); if (!r) { c.hidden = true; return; } c.hidden = !!quiet && c.hidden; c.classList.toggle('new', !!first); c.classList.remove('open'); $('cardMore').textContent = 'More'; $('cardMore').setAttribute('aria-expanded', false); $('cardId').textContent = r.id; $('cardT').textContent = r.t || 'Unnamed room'; renderText($('cardP'), text || ''); const g = $('cardG'); g.hidden = !gm; if (gm) renderText(g, gm); $('walkHere').hidden = !picked; requestAnimationFrame(() => { $('cardMore').hidden = !(gm || $('cardP').scrollHeight > $('cardP').clientHeight + 4); }); $('cardP').scrollTop = 0; },
   leave() { if (!$('card').classList.contains('open')) $('card').hidden = true; },

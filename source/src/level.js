@@ -14,6 +14,8 @@ export async function fetchLevel(key) {
   return new Level(buf);
 }
 const LUT = new Uint16Array(256).map((_, i) => { const s = i / 255; return Math.round((s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4) * 65535); });
+// two floors that touch on the map but share no opening: one's ceiling is below the other's floor
+export const shutOff = (h, c, q) => Math.abs(q.h - h) > 3.1 && (q.h + q.reg[1] < h + 6 || q.h > h + c - 1);
 export class Level {
   constructor(buf) {
     const n = new DataView(buf).getUint32(0, true), J = this.J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n;
@@ -57,7 +59,11 @@ export class Level {
     }
     return best;
   }
-  clear(p, x, z, r) { for (let i = 0; i < 8; i++) if (!this.at(p, x + Math.cos(i * .785) * r, z + Math.sin(i * .785) * r)) return false; return true; }
+  clear(p, x, z, r) {
+    const c = this.at(p, x, z, {}); if (!c) return false;
+    for (let i = 0; i < 8; i++) { const q = this.at(p, x + Math.cos(i * .785) * r, z + Math.sin(i * .785) * r, this._c ||= {}); if (!q || shutOff(c.h, c.reg[1], q)) return false; }
+    return true;
+  }
   dispose() { this.group.traverse((m) => m.geometry?.dispose()); }
 }
 const mats = {};

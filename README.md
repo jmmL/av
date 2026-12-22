@@ -11,6 +11,8 @@ Open the GitHub Pages address of this repository. To run it on your own computer
 | Walk | Drag on the left side, further to run | W A S D or arrows, Shift to run |
 | Look | Drag on the right side | Click the view, then move the mouse (Esc frees it) |
 | Stairs, ledges, doors | Tap the orange button | E |
+| Jump | Tap Jump | Space |
+| Choose between several ways | Tap the one you want | 1 to 4 |
 | Map | Tap the small map | M |
 
 Player mode shows only what you have found. GM mode adds a god view, the whole map, secret doors and full room titles. Add a room number to the address to start there, for example `#3-90`.
