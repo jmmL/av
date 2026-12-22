@@ -351,7 +351,7 @@ SUIT = MH + '/clothes/male_casualsuit01'
 def face_assets(brow, lash): return {'eyes': MH + '/eyes/low-poly', 'brows': f'{MH}/eyebrows/eyebrow{brow}', 'lashes': f'{MH}/eyelashes/eyelashes{lash}'}
 
 def halfling(out):
-    o = dict(H=3.1, stocky=(1.24, .84), headS=1.14, footS=1.2, body=dict(sex='female', muscle=.25, weight=.95, height=.2), arms={'l': ((.34, -1, 0), (.02, -.5, .85)), 'r': ((-.3, -1, 0), (-.05, -.75, .65))}, turn=-.15,
+    o = dict(H=3.1, stocky=(1.05, .97), headS=1.2, footS=1.22, body=dict(sex='female', muscle=.25, weight=.66, height=.2), arms={'l': ((.34, -1, 0), (.02, -.5, .85)), 'r': ((-.3, -1, 0), (-.05, -.75, .65))}, turn=-.15,
              assets=dict(shirt=SW, skirt=SKIRT, hair=MH + '/hair/braid01', **face_assets('001', '02')))
     body, J, E, W3, s = person('halfling-woman', o, out); u = o['H'] / 6
     st, sn = skin_maps('young_caucasian_female', (1.0, .95, .9), 4.)
@@ -368,13 +368,13 @@ def halfling(out):
     # apron, hugging the front of the skirt, and a leather belt
     ay = []; hem = skirtV[:, 1].min() + .28 * u; reach = 0
     for i in range(12):
-        yy = waist - (waist - hem) * i / 11; near = skirtV[np.abs(skirtV[:, 1] - yy) < .24 * u]
+        yy = waist - (waist - hem) * i / 11; near = skirtV[np.abs(skirtV[:, 1] - yy) < .14 * u]
         if not len(near): near = body[np.abs(body[:, 1] - yy) < .14 * u]
         row = []
         for q in np.linspace(-1, 1, 9):
-            x = q * (.36 + .2 * i / 11) * u; m = np.abs(near[:, 0] - x) < .24 * u
+            x = q * (.36 + .2 * i / 11) * u; m = np.abs(near[:, 0] - x) < .12 * u
             z = near[m, 2].max() if m.any() else near[:, 2].max() - .1 * u
-            row.append([x, yy, z + .075 * u])
+            row.append([x, yy, z + .04 * u])
         row = np.array(row)
         if ay: row[:, 2] = np.maximum(row[:, 2], ay[-1][:, 2] - .03 * u)
         ay.append(row)
