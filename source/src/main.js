@@ -113,7 +113,7 @@ function breathe(dt) { const o = L.at(me.p, me.x, me.z, tmpC); if (L.J.sky || !o
 
 // ---------- props, murals, doors, creatures ----------
 const mtx = (x, y, z, r, sx, sy = sx, sz = sx, rx = 0, rz = 0) => M4.compose(V3.set(x, y, z), Q4.setFromEuler(E3.set(rx, r, rz)), S3.set(sx, sy, sz));
-const BIG = { colossus: 250, facepillar: 120, eyeoval: 150, rib: 90, wainscot: 70, dais3: 110, lilypool: 90, sunken: 90 };
+const BIG = { colossus: 250, facepillar: 120, eyeoval: 150, rib: 90, wainscot: 70, dais3: 110, lilypool: 90, sunken: 90, obsgate: 160, lzig: 110, plank: 90, spanstub: 130, waterfall: 220, vines: 160, lightshaft: 120, gmush: 100, highbridge: 200, highshrine: 200, gargoyle: 110, setrail: 70, bigorb: 200, specbox: 180, lordbox: 180, boxwindow: 140, ballista: 100, stonepier: 130, cliff: 200, creeper: 80, eel: 140, tombdoor: 110, stump: 80, fallen: 80 };
 // a copy without the cached fields, to hand to the worker
 const plain = (p) => { const { _k, _sh, ...q } = p; return q; };
 function refreshProps(cx, cz, R) {
