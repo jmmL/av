@@ -3,18 +3,32 @@ import { rng } from './kit.js';
 import { footprint, place, overlap } from './space.js';
 const CELL = 2;
 export class Wander {
-  constructor(L, tables, key, standing = []) {
-    this.L = L; this.groups = []; this.standing = standing; this.blocked = new Map(); this.walkers = []; this.R = rng(Date.now() % 1e9); const R = this.R, no = (id) => { const m = id.match(/^(.*)-(\d+)/); return m ? [m[1], +m[2]] : ['', 0]; };
+  constructor(L, tables, key, standing = [], enc = null, night = false, at = null) {
+    this.L = L; this.enc = enc; this.night = night; this.tick = 0; this.quiet = false; this.groups = []; this.standing = standing; this.blocked = new Map(); this.walkers = []; this.R = rng(Date.now() % 1e9); const R = this.R, no = (id) => { const m = id.match(/^(.*)-(\d+)/); return m ? [m[1], +m[2]] : ['', 0]; };
     const ids = L.rooms.map((r) => no(r.id)); let any = [];
     for (const t of tables) { const rs = L.rooms.filter((r, i) => t.e.some(([a, lo, hi]) => ids[i][0] === String(a) && ids[i][1] >= lo && ids[i][1] <= hi)); if (rs.length && t.g.length) any.push([t, rs]); }
+    if (enc && at) this.roam(at[0], at[1], 70);
     for (const [t, rs] of any) { const n = Math.min(4, 1 + Math.round(rs.length / 14)); for (let i = 0; i < n && this.groups.length < 16; i++) this.spawn(t.g[Math.floor(R() * t.g.length)], rs); }
     for (let i = 0; i < 4; i++) this.settle(.25, 0, 0, 1e9);
   }
-  spawn(units, rs) {
+  spawn(units, rs, spot = null) {
     const R = this.R, L = this.L, mem = []; for (const u of units) for (let i = 0; i < Math.min(u.c, 6) && mem.length < 8; i++) mem.push({ u, s: ({ S: .72, M: 1, L: 1.5 })[u.s] * (.95 + R() * .1), seed: Math.floor(R() * 6), ox: 0, oz: 0 });
     for (const m of mem) m.f = footprint(m.u.a, m.u.n, m.s);
     if (!mem.length) return;
-    for (let t = 0; t < 12; t++) { const r = rs[Math.floor(R() * rs.length)], q = L.settle(r.cx ?? r.x, r.y, r.cz ?? r.z, 12); if (!q || mem.some((m) => m.u.w) !== !!(L.at(q.p, q.x, q.z).f & 1) && t < 11) continue; this.groups.push({ held: 0, p: q.p, x: q.x, z: q.z, y: q.y, yaw: R() * 6, trail: [[q.x, q.y, q.z]], path: null, wait: R() * 4, mem, name: units.map((u) => u.n.replace(/\\/g, '').trim()).join(', '), sp: mem.some((m) => /zomb|jelly|golem|plant/.test(m.u.a)) ? 2.6 : 4.6, fly: mem[0].u.f }); this.line(this.groups[this.groups.length - 1]); return; }
+    for (let t = 0; t < 12; t++) { const r = spot ? null : rs[Math.floor(R() * rs.length)], q = spot || L.settle(r.cx ?? r.x, r.y, r.cz ?? r.z, 12); if (!q || !spot && mem.some((m) => m.u.w) !== !!(L.at(q.p, q.x, q.z).f & 1) && t < 11) continue; this.groups.push({ held: 0, p: q.p, x: q.x, z: q.z, y: q.y, yaw: R() * 6, trail: [[q.x, q.y, q.z]], path: null, wait: R() * 4, mem, name: units.map((u) => u.n.replace(/\\/g, '').trim()).join(', '), sp: mem.some((m) => /zomb|jelly|golem|plant/.test(m.u.a)) ? 2.6 : 4.6, fly: mem[0].u.f }); this.line(this.groups[this.groups.length - 1]); return; }
+  }
+  // Up top the book gives its own tables for day and night, east and west of the river. Groups turn up round whoever
+  // is walking, on dry open ground, and are forgotten once far behind.
+  roam(x, z, near = 140, range = 300) {
+    const R = this.R, L = this.L, p = L.pieces[0], want = this.night ? 11 : 8;
+    this.groups = this.groups.filter((g) => { const d = Math.hypot(g.x - x, g.z - z); return d < 430 && !(g.night !== this.night && d > 90); });
+    for (let tries = 0, made = 0; this.groups.length < want && tries < 60 && made < want; tries++) {
+      const a = R() * 6.283, d = near + R() * (range - near), X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d, o = L.at(p, X, Z, {});
+      if (!o || o.f & 5 || o.room >= 0 && L.rooms[o.room].id === 'AV-22' || !L.clear(p, X, Z, 3)) continue; // not in water, not on the pyramid, not indoors
+      const table = this.enc[`${this.night ? 'night' : 'day'}_${X < 24 ? 'w' : 'e'}`]; let n = R() * 20, row = table[0]; for (row of table) if ((n -= row[0]) < 0) break;
+      if (!row[1].length) continue; // only a noise
+      const before = this.groups.length; this.spawn(row[1], [], { p, x: X, y: o.h, z: Z }); if (this.groups.length > before) { this.groups[before].night = this.night; made++; }
+    }
   }
   // a new group starts strung out along a way it could walk, so that nobody is stood on anybody
   line(g) {
@@ -43,6 +57,7 @@ export class Wander {
     g.trail = g.trail.slice(0, n + 1).reverse(); [g.x, g.y, g.z] = g.trail[0]; g.mem.reverse(); g.yaw += Math.PI; return true;
   }
   step(dt, cx, cz) {
+    if (this.enc && !this.quiet && (this.tick += dt) > 2) { this.tick = 0; this.roam(cx, cz, 120); }
     let budget = 1; for (const g of this.groups) {
       if (g.wait > 0) { g.wait -= dt; continue; }
       if (!g.path) {

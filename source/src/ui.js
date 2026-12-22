@@ -20,6 +20,8 @@ export const ui = {
     const q = $('quality'); q.value = S.quality || 'auto'; q.onchange = () => app.setQuality(q.value); const b = $('bright'); b.value = S.bright; b.oninput = () => { S.bright = +b.value; app.save(); }; const g = $('gm'); g.checked = S.gm; g.onchange = () => app.setGM(g.checked); const f = $('full'); f.checked = !!S.fullmap; f.onchange = () => { S.fullmap = f.checked; app.save(); }; const lk = $('look'); lk.value = S.look; lk.oninput = () => { S.look = +lk.value; app.save(); };
     for (const [id, key] of [['invY', 'invertY'], ['invX', 'invertX']]) { const e = $(id); e.checked = !!S[key]; e.onchange = () => { S[key] = e.checked; app.save(); }; }
     for (const [id, key] of [['music', 'music'], ['sfx', 'sfx']]) { const e = $(id); e.value = S[key]; e.oninput = () => { S[key] = +e.value; app.save(); app.sound.levels(); }; }
+    const tm = $('time'); tm.value = S.time || 'run'; tm.onchange = () => { S.time = tm.value; app.save(); };
+    const hold = $('climbGo'); hold.addEventListener('pointerdown', (e) => { e.preventDefault(); hold.setPointerCapture?.(e.pointerId); app.holdClimb(true); }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) hold.addEventListener(k, () => app.holdClimb(false)); $('climbSkip').onclick = () => app.skipClimb();
     const fps = $('showFps'); fps.checked = !!S.fps; fps.onchange = () => app.showMeter(fps.checked);
     const m = $('mobs'); m.onchange = () => { app.showMobs = m.checked; };
     $('reset').onclick = () => { if ($('reset').dataset.sure) { S.seen = {}; app.save(); location.reload(); } else { $('reset').dataset.sure = 1; $('reset').textContent = 'Tap again to forget everything you have found'; } };
