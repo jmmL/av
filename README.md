@@ -30,7 +30,7 @@ Player mode shows only what you have found. GM mode adds a god view, the whole m
 - `data/`: one compressed file per level, with shapes, furniture and creatures. Creature labels and room summaries are our own words.
 - `audio/`: creature sounds and three music pieces synthesised for this project by `source/sound.py` (the chatter is nonsense syllables, not recordings or words), plus the recorded area sounds, door noises, echo, waterfall and Scott Buckley's music listed under Credits.
 - `tex/`: textures (some generated, some from CC0 scans), as KTX2 for the graphics chip with JPEG fallbacks.
-- `models/`: CC0 scanned furniture, urns, a bust and a rat, made smaller for phones.
+- `models/`: CC0 scanned furniture, urns, a bust and a rat, made smaller for phones; and textured people (`p-*`) built in Blender from CC0 MakeHuman and Poly Haven assets (`source/people2.py`).
 - `basis/`: the Basis Universal transcoder that unpacks KTX2, copied from three.js (Apache 2.0).
 - `source/`: the page's JavaScript. Run `npm install` and `npm run build` in that folder to rebuild `app.js`.
 
@@ -50,7 +50,10 @@ Settings has a Graphics choice. Automatic follows the frame rate of the device.
 
 Everything below is CC0.
 
+**MakeHuman** (makehumancommunity.org): base body and shape targets (MPFB data), skins, hair, eyes and clothes from its CC0 asset packs, used for the people.
+
 **Poly Haven** (polyhaven.com)
+- Fabrics and leather for the people: rough_linen, wool_boucle, brown_leather.
 - Surfaces: medieval_blocks_03, rock_tile_floor, large_floor_tiles_02, floor_tiles_08 (Rob Tuytel); cobblestone_05 (Rob Tuytel); rock_face_03 (Dario Barresi, Rico Cilliers); rocky_trail, dark_wooden_planks (Amal Kumar); leafy_grass (Charlotte Baglioni).
 - Models: treasure_chest, marble_bust_01 (Rico Cilliers); wine_barrel_01, ceramic_vase_01, ceramic_vase_03 (James Ray Cock); WoodenTable_01 (Ethan Place); WoodenChair_01 (Jake Mobley); GothicCabinet_01 (Kirill Sannikov); street_rat (Sean Buckley).
 - Valley rock, grass and sky: Rico Cilliers, Dario Barresi, Rob Tuytel, Jarod Guest, Sergej Majboroda.
