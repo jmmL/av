@@ -37,7 +37,7 @@ vec3 bakedLight(vec3 n, vec3 v, float polish, out float ao, out vec3 spec) {
   vec2 e = vec2(1.6) / uRect.zw; const vec3 K = vec3(.35, .5, .15); float gx = dot(sqrt(texture2D(uLm, q + vec2(e.x, 0.)).rgb) - sqrt(texture2D(uLm, q - vec2(e.x, 0.)).rgb), K), gz = dot(sqrt(texture2D(uLm, q + vec2(0., e.y)).rgb) - sqrt(texture2D(uLm, q - vec2(0., e.y)).rgb), K), m = sqrt(dot(a.rgb, K)) + .02;
   float dy = inf.g - h; vec2 g = vec2(gx, gz) / m; g *= 14.; g /= max(1., length(g) * .8); vec3 dir = normalize(vec3(g.x, clamp(dy * .13, -1.1, 1.1) + .02, g.y)); float nl = dot(n, dir), w = clamp(nl * .6 + .4, 0., 1.);
   float fall = 1. / (1. + pow(max(0., -dy) / (6. + inf.g * .5), 2.)); fall *= 1. + .35 * exp(-dy * dy / 30.) * side; vec3 li = l * (.34 + .95 * w * w) * fall; vec3 hv = normalize(dir + v); spec = l * fall * polish * polish * (pow(max(dot(n, hv), 0.), 60.) * 3. + pow(1. - max(dot(n, v), 0.), 4.) * .5);
-  vec3 lp = uLamp - vWp; float ld = length(lp); hv = normalize(lp / ld + v); spec += vec3(1., .78, .5) * uLampK * polish * polish * pow(max(dot(n, hv), 0.), 70.) / (1. + ld * ld * .012);
+  vec3 lp = uLamp - vWp; float ld = length(lp); hv = normalize(lp / ld + v); spec += vec3(1., .78, .5) * uLampK * smoothstep(60., 36., ld) * polish * polish * pow(max(dot(n, hv), 0.), 70.) / (1. + ld * ld * .012);
   return li;
 }`;
 // teach a material to use it

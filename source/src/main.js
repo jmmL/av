@@ -21,7 +21,9 @@ import { Lantern } from './lantern.js';
 import { ui, $, toast, renderText } from './ui.js';
 import { PLACES } from './places.js';
 import { Sound } from './audio.js';
+import { buildChasm, inChasm } from './chasm.js';
 
+const REACH = 60; // feet the lantern's light travels
 const SKY = new THREE.Color('#b4c8d4'), EYE = 5.1, RAD = .95, STEP = 3.1, coarse = matchMedia('(pointer: coarse)').matches;
 const store = (() => { try { return JSON.parse(localStorage.getItem('av-walk') || '{}'); } catch { return {}; } })();
 const save = () => { try { localStorage.setItem('av-walk', JSON.stringify(store)); } catch { /* private mode: progress lasts for this visit */ } };
@@ -30,7 +32,7 @@ const sound = new Sound(store);
 const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse, powerPreference: 'high-performance' });
 initTextures(renderer); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.info.autoReset = false;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(72, 1, .25, 420), FOG = new THREE.Color('#0a0807'); scene.background = FOG.clone(); scene.fog = new THREE.FogExp2(FOG, .011); cam.rotation.order = 'YXZ';
-const hemi = new THREE.HemisphereLight('#b9c4d6', '#5a4632', .5), sun = new THREE.DirectionalLight('#fff1d8', 0), lamp = new THREE.PointLight('#ffcf98', 60, 110, 1.12); sun.position.set(.5, 1, .35); scene.add(hemi, sun, lamp);
+const hemi = new THREE.HemisphereLight('#b9c4d6', '#5a4632', .5), sun = new THREE.DirectionalLight('#fff1d8', 0), lamp = new THREE.PointLight('#ffcf98', 70, REACH, 1.05); sun.position.set(.5, 1, .35); scene.add(hemi, sun, lamp);
 const spots = Array.from({ length: 2 }, () => { const l = new THREE.PointLight('#ffa24d', 0, 60, 1.3); l.userData = { src: null, k: 0 }; scene.add(l); return l; });
 const things = finishes(), builder = new Builder(coarse ? 1.5e6 : 4e6), pools = new Pools(scene, things, builder, 'p:'), mobs = new Pools(scene, things, builder, 'm:'), M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), E3 = new THREE.Euler(0, 0, 0, 'YXZ');
 const glow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, 'rgba(255,225,170,.75)'); r.addColorStop(.5, 'rgba(255,170,90,.2)'); r.addColorStop(1, 'rgba(255,140,60,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
@@ -49,7 +51,7 @@ async function openLevel(key, spot) {
   try {
     const [nl, t] = await Promise.all([fetchLevel(key), index[0].text ? fetch(`data/text/${key}.json`).then((r) => r.ok ? r.json() : {}).catch(() => ({})) : {}]);
     if (L) { dropLight(); scene.remove(L.group); L.dispose(); pools.clear(); mobs.clear(); builder.drop(); builder.trim(); for (const m of murals) freeMural(m); for (const d of doors) d.obj && scene.remove(d.obj); if (flames) { scene.remove(flames); flames.geometry.dispose(); } if (overview) { scene.remove(overview); overview = null; } }
-    L = nl; txt = t; gmTxt = {}; store.level = key; scene.add(L.group); room = -2; last[0] = 1e9;
+    L = nl; txt = t; gmTxt = {}; store.level = key; if (L.J.chasm) L.group.add(L.chasm = buildChasm(L)); scene.add(L.group); room = -2; last[0] = 1e9;
     const J = L.J; doors = J.doors.map(([x, y, z, r, w, t, H, mat, tint, mat2 = mat, tint2 = tint]) => ({ x, y, z, r, w, t, H, mat, tint, mat2, tint2, id: `${Math.round(x)},${Math.round(z)}`, k: 0, open: t === 3 && !!store.seen[key]?.open?.includes(`${Math.round(x)},${Math.round(z)}`) })); murals = J.murals.map((m) => ({ m, mesh: null })); const solid = J.props.filter((p) => SOLID[p.t]).map((p) => [p.x, p.z, p.t === 'column' ? (p.s || 1) : (p.rad || SOLID[p.t])]); L.space = settleStanding(L, solid); wander = new Wander(L, index.find((l) => l.k === key)?.w || [], key, L.space.caps); buildFlames(J.lights); ways = doors.some((d) => d.t === 3) ? wayOut() : null; buildCells(); clearSigns(); mapImg = [];
     if (store.gm) await loadGM();
     const s = spot && L.settle(spot[0], spot[1], spot[2], 40) || L.settle(...entrance(), 60);
@@ -74,7 +76,7 @@ function* wayOut() { // worked out a little each frame: it takes a while on a bi
     for (const d of doors_) d.wait = null;
   }
 }
-const air = { d: .011, see: 170, glow: 0 }; // glow: a great space lit dimly all over by what grows in it
+const air = { d: .011, see: 170, glow: 0, lit: 0 }; // lit: the room has its own lamps or magic // glow: a great space lit dimly all over by what grows in it
 const see = () => (L.J.sky ? (coarse ? 330 : 460) : air.see) * Q.see; // open country is seen from further off
 const depth = () => { const d = Math.round(-me.y / 5) * 5; return d > 4 ? `${d} ft below the city` : d < -4 ? `${-d} ft above the city` : 'At city level'; };
 const entrance = () => { if (L.J.sky) { const r = L.rooms.find((q) => q.id === 'AV-1'); return [r.x, r.y, r.z]; } const ups = L.J.links.filter((l) => l.q[1] > l.p[1]); if (ups.length) return ups[0].p; const r = L.rooms[0]; return [r.cx ?? r.x, r.y, r.cz ?? r.z]; };
@@ -112,7 +114,7 @@ function lightUp(dt, t) { // the two nearest lamps also shine live, for flicker 
   spots.forEach((s, i) => { const u = s.userData, k = u.src && u.src[5], live = /torch|brazier|fire|candle|ember/.test(k || ''); s.intensity = u.src ? u.k * u.src[4] * 34 * (BURN[k] || 1) * (live ? .8 + .2 * Math.sin(t * 9 + i * 2) * Math.sin(t * 5.3 + i) : 1) * store.bright : 0; });
 }
 // thin air in great halls, thick dark in tunnels: how far you see follows the height and size of the place
-function breathe(dt) { const o = L.at(me.p, me.x, me.z, tmpC); if (L.J.sky || !o) return; const r = o.room >= 0 ? L.rooms[o.room] : null, big = Math.min(1, Math.max(0, (o.reg[1] - 12) / 45) + (r ? Math.min(.45, r.a / 22000) : 0)), want = .0115 - .0068 * big; air.glow += ((r?.glow && o.reg[1] >= 30 ? 1 : 0) - air.glow) * Math.min(1, dt * .8); air.d += (want - air.d) * Math.min(1, dt * 1.2); air.see = Math.min(330, 1.85 / air.d); scene.fog.density = air.d; }
+function breathe(dt) { const o = L.at(me.p, me.x, me.z, tmpC); if (L.J.sky || !o) return; const r = o.room >= 0 ? L.rooms[o.room] : null, gulf = inChasm(L.J, me.x, me.y, me.z, 25), big = gulf ? 1 : Math.min(1, Math.max(0, (o.reg[1] - 12) / 45) + (r ? Math.min(.45, r.a / 22000) : 0)), want = .0115 - .0068 * big; air.glow += ((r?.glow && o.reg[1] >= 30 ? 1 : 0) - air.glow) * Math.min(1, dt * .8); air.lit += ((r?.lit ? 1 : 0) - air.lit) * Math.min(1, dt * 1.5); air.d += (want - air.d) * Math.min(1, dt * 1.2); air.see = Math.min(330, 1.85 / air.d); scene.fog.density = air.d; }
 
 // ---------- props, murals, doors, creatures ----------
 const mtx = (x, y, z, r, sx, sy = sx, sz = sx, rx = 0, rz = 0) => M4.compose(V3.set(x, y, z), Q4.setFromEuler(E3.set(rx, r, rz)), S3.set(sx, sy, sz));
@@ -278,7 +280,7 @@ async function setMode(m) {
   if (!store.gm) m = 'walk'; if (m !== 'walk') clearSigns();
   mode = m; const g = m !== 'walk'; document.body.dataset.mode = m; if (!g) for (const e of pool) e.hidden = true; else if (!store.godHint) { store.godHint = 1; save(); toast(coarse ? 'Drag to move. Pinch to zoom or turn. Tap a room to see it.' : 'Drag or W A S D to move, right-drag to turn, scroll to zoom. Click a room to see it.'); } if (document.pointerLockElement) document.exitPointerLock();
   if (L) { L.group.visible = m !== 'all'; L.ceil.visible = m === 'walk'; } if (flames) flames.visible = m === 'walk'; for (const b of shafts) b.visible = m === 'walk';
-  const sky = !g && L?.J.sky; scene.fog.density = g ? 0 : sky ? .0017 : air.d; scene.fog.color.copy(sky ? SKY : FOG); scene.background.copy(sky ? SKY : FOG); lamp.visible = !g; spots.forEach((s) => { s.visible = !g; }); sun.intensity = g ? 3 : sky ? 2.7 : 0; hemi.intensity = g ? 4.6 : 1.05 * store.bright; cam.far = g ? 9000 : sky ? 2600 : 420; cam.near = g ? 2 : sky ? .5 : .25; cam.fov = g ? 45 : view(); cam.updateProjectionMatrix(); last[0] = 1e9;
+  const sky = !g && L?.J.sky; scene.fog.density = g ? 0 : sky ? .0017 : air.d; scene.fog.color.copy(sky ? SKY : FOG); scene.background.copy(sky ? SKY : FOG); lamp.visible = !g; spots.forEach((s) => { s.visible = !g; }); sun.intensity = g ? 3 : sky ? 2.7 : 0; hemi.intensity = g ? 4.6 : .3 * store.bright; cam.far = g ? 9000 : sky ? 2600 : 420; cam.near = g ? 2 : sky ? .5 : .25; cam.fov = g ? 45 : view(); cam.updateProjectionMatrix(); last[0] = 1e9;
   if (m === 'god') { god.x = me.x; god.y = me.y; god.z = me.z; god.d = Math.min(god.d, 420); for (const a of murals) freeMural(a); }
   if (m === 'all') { pools.begin(); pools.end(); mobs.begin(); mobs.end(); shade.begin(); shade.end(); for (const d of doors) if (d.obj) { scene.remove(d.obj); d.obj = null; } if (!overview) await buildOverview(); const b = new THREE.Box3().setFromObject(overview), c = b.getCenter(new THREE.Vector3()); god.x = c.x; god.y = c.y; god.z = c.z; god.d = b.getSize(V3).length() * (innerWidth < innerHeight ? 1.15 : .75); god.po = 1.05; } else if (overview) overview.visible = false; if (m === 'all' && overview) overview.visible = true; if (m === 'all') { sun.intensity = 1.6; hemi.intensity = 1.5; } ui.mode(m); render(0);
 }
@@ -310,7 +312,7 @@ function render(dt, still) {
   if (mode === 'walk') {
     if (Math.hypot(me.x - last[0], me.z - last[1]) > 14) { last = [me.x, me.z]; refreshProps(me.x, me.z, see()); solids = near(L.J.props, 40).filter((p) => SOLID[p.t]); }
     walk(dt); refreshMurals(me.x, me.z, dt ? 1 : 99); stepDoors(dt, me.x, me.z, 150); drawMobs(clock, me.x, me.z, see() * .8); lightUp(dt || 1, clock); const bob = app.moving ? Math.sin(clock * 8.4) * .045 : 0;
-    cam.position.set(me.x, me.eye + bob - me.dip, me.z); cam.rotation.set(me.pitch, me.yaw, 0); lamp.position.set(me.x + Math.cos(me.yaw) * 1.1 * hand.side - Math.sin(me.yaw) * .6, me.eye - .2, me.z - Math.sin(me.yaw) * 1.1 * hand.side - Math.cos(me.yaw) * .6); lamp.intensity = 62 * store.bright * (.96 + .04 * Math.sin(clock * 11) * Math.sin(clock * 4.1)); hemi.intensity = (L.J.sky ? 2.1 : .8 + .7 * (.0115 - air.d) / .0068 + 1.5 * air.glow) * store.bright; if (L.J.sky) lamp.intensity = 0; useLight(L, me.p); breathe(dt || 1); U.uTime.value = clock; U.uBake.value = 1.15 * store.bright; U.uAo.value = 1; U.uLamp.value.copy(lamp.position); U.uLampK.value = L.J.sky ? 0 : 1.4 * store.bright;
+    cam.position.set(me.x, me.eye + bob - me.dip, me.z); cam.rotation.set(me.pitch, me.yaw, 0); lamp.position.set(me.x + Math.cos(me.yaw) * 1.1 * hand.side - Math.sin(me.yaw) * .6, me.eye - .2, me.z - Math.sin(me.yaw) * 1.1 * hand.side - Math.cos(me.yaw) * .6); lamp.intensity = 72 * store.bright * (.96 + .04 * Math.sin(clock * 11) * Math.sin(clock * 4.1)); hemi.intensity = (L.J.sky ? 2.1 : .2 + .45 * air.lit + 1.6 * air.glow) * store.bright; if (L.J.sky) lamp.intensity = 0; useLight(L, me.p); breathe(dt || 1); U.uTime.value = clock; U.uBake.value = 1.15 * store.bright; U.uAo.value = 1; U.uLamp.value.copy(lamp.position); U.uLampK.value = L.J.sky ? 0 : 1.4 * store.bright;
     sound.tick(dt, L, me, wander);
     acc += dt; if (acc > .2 || !dt) { acc = 0; stepSigns(); explore(); prompt(); drawMap($('mini'), false); }
   } else { U.uBake.value = U.uAo.value = U.uLampK.value = 0; godKeys(dt); orbit(); if (mode === 'god') { if (last[0] === 1e9 || Math.hypot(god.x - last[0], god.z - last[1]) > 60) { last = [god.x, god.z]; refreshProps(god.x, god.z, coarse ? 260 : 500); } drawMobs(clock, god.x, god.z, coarse ? 260 : 500); stepDoors(dt, god.x, god.z, coarse ? 200 : 400); } }
