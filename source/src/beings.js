@@ -105,7 +105,7 @@ export function being(arch, name, seed, lo = false) {
     case 'lizardman': man({ skin: col('#4f7a5a'), cloth: '#6a5a3a', kind: 'croc', h: 6.4, bulk: 1.15, tail: true, hold: pick(['spear', 'club']) }); break;
     case 'fishman': man({ skin: col('#5a8088'), cloth: '#4a5a4a', kind: 'fish', bulk: 1.1, hold: pick(['spear', null]) }); break;
     case 'baboon': if (has(n, /thoth|priest|scribe/)) man({ skin: '#7a6a50', cloth: '#d8ccb0', kind: 'baboon', h: 5, robe: true, hair: '#8a7a5a', skinT: 8 }); else { const c = col('#7a6a4a'); beast(k, { c, L: 2.6, H: 2.2, r: .62, kind: 'baboon', tail: 1, hair: mix(c, '#fff', .15) }); } break;
-    case 'halfling': man({ skin: pick(SKIN), cloth: pick(CLOTH), h: 3.5, hair: '#5a3a20', hold: role === 'war' ? 'sword' : null }); break;
+    case 'halfling': man({ skin: pick(SKIN), cloth: pick(CLOTH), h: 4.4, hair: '#5a3a20', hold: role === 'war' ? 'sword' : null }); break;
     case 'dwarf': man({ skin: pick(SKIN), cloth: pick(CLOTH), h: 4.3, bulk: 1.35, hair: '#7a4a24', armour: role === 'war' ? '#7a7e84' : undefined, hold: 'axe' }); break;
     case 'demon': man({ skin: col('#8a3428'), cloth: '#2a1e1c', kind: 'horned', h: 7.2, bulk: 1.35, wings: R() > .35, tail: true, hold: pick(['sword', null]) }); break;
     case 'wolf': beast(k, { c: col(has(n, /bear/) ? '#4a3626' : has(n, /cat|lion|leopard|panther|tiger/) ? '#b08a4a' : has(n, /boar|pig/) ? '#5a463a' : '#6a6258'), L: has(n, /bear/) ? 4.6 : 3.4, H: has(n, /bear/) ? 3.6 : 2.7, r: has(n, /bear/) ? 1.05 : .62, kind: has(n, /lion/) ? 'lion' : has(n, /bear/) ? 'bear' : 'wolf', tail: has(n, /bear/) ? .3 : 1.5, legw: has(n, /bear/) ? .34 : .18, hair: '#5a3a1c' }); break;
