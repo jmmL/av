@@ -43,9 +43,21 @@ export class Sound {
     const s = this.ctx.createBufferSource(); s.buffer = data; s.connect(this.music); s.start(this.ctx.currentTime + .1); this.now = name;
     s.onended = () => { this.buf.delete(name); this.track++; setTimeout(() => { this.playing = false; this.playMusic(); }, 4000); };
   }
+  // the roar of the falls, from the places a level says water comes down: louder as you near it
+  falls(L, me) {
+    const at = L.J.falls; let k = 0;
+    if (at && this.store.sfx > 0) for (const [x, y, z] of at) { const d = Math.hypot(x - me.x, z - me.z, (y - me.y) * .6); k = Math.max(k, 1 / (1 + (d / 420) ** 2)); }
+    if (!this.roar) {
+      if (!k || this.roaring) return; this.roaring = true;
+      this.load('falls.mp3').then((b) => { if (!b) { this.roaring = false; return; } const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.loop = true; s.loopStart = .05; s.loopEnd = b.duration - .08; g.gain.value = 0; s.connect(g); g.connect(this.fx); s.start(); this.roar = g; });
+      return;
+    }
+    this.roar.gain.setTargetAtTime(k * .9, this.ctx.currentTime, .4);
+  }
   // creatures nearby call out now and then; those that talk chatter more when they have company
   tick(dt, L, me, wander) {
-    if (!this.ctx || !this.index || this.ctx.state !== 'running' || !(this.store.sfx > 0)) return;
+    if (!this.ctx || !this.index || this.ctx.state !== 'running') return;
+    this.falls(L, me); if (!(this.store.sfx > 0)) return;
     this.acc += dt; if (this.acc < .25) return; this.acc = 0; const now = this.ctx.currentTime;
     if (L !== this.level) { this.level = L; this.who.clear(); }
     const near = [], add = (key, a, name, seed, x, y, z) => { const d = Math.hypot(x - me.x, z - me.z); if (d < REACH && Math.abs(y - me.y) < 14 && VOICE[a] && !/petrif|statue|corpse|remains|dead body/i.test(name)) near.push({ key, a, seed, x, z, d }); };

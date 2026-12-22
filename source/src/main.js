@@ -22,9 +22,10 @@ import { ui, $, toast, renderText } from './ui.js';
 import { PLACES } from './places.js';
 import { Sound } from './audio.js';
 import { buildChasm, inChasm } from './chasm.js';
+import { buildVista, sky as skyDome, tickSky, HORIZON, SUN } from './vista.js';
 
 const REACH = 60; // feet the lantern's light travels
-const SKY = new THREE.Color('#b4c8d4'), EYE = 5.1, RAD = .95, STEP = 3.1, coarse = matchMedia('(pointer: coarse)').matches;
+const EYE = 5.1, RAD = .95, STEP = 3.1, coarse = matchMedia('(pointer: coarse)').matches;
 const store = (() => { try { return JSON.parse(localStorage.getItem('av-walk') || '{}'); } catch { return {}; } })();
 const save = () => { try { localStorage.setItem('av-walk', JSON.stringify(store)); } catch { /* private mode: progress lasts for this visit */ } };
 store.seen ||= {}; store.bright ??= 1; store.gm ??= false; store.music ??= .5; store.sfx ??= .7; store.look ??= 1;
@@ -51,7 +52,7 @@ async function openLevel(key, spot) {
   try {
     const [nl, t] = await Promise.all([fetchLevel(key), index[0].text ? fetch(`data/text/${key}.json`).then((r) => r.ok ? r.json() : {}).catch(() => ({})) : {}]);
     if (L) { dropLight(); scene.remove(L.group); L.dispose(); pools.clear(); mobs.clear(); builder.drop(); builder.trim(); for (const m of murals) freeMural(m); for (const d of doors) d.obj && scene.remove(d.obj); if (flames) { scene.remove(flames); flames.geometry.dispose(); } if (overview) { scene.remove(overview); overview = null; } }
-    L = nl; txt = t; gmTxt = {}; store.level = key; if (L.J.chasm) L.group.add(L.chasm = buildChasm(L)); scene.add(L.group); room = -2; last[0] = 1e9;
+    L = nl; txt = t; gmTxt = {}; store.level = key; if (L.J.chasm) L.group.add(L.chasm = buildChasm(L)); if (key === 'EX') try { L.group.add(L.vista = await buildVista(quality.name === 'low')); } catch (e) { console.error(e); toast('The view did not load. Check your connection and try again.'); } scene.add(L.group); room = -2; last[0] = 1e9;
     const J = L.J; doors = J.doors.map(([x, y, z, r, w, t, H, mat, tint, mat2 = mat, tint2 = tint]) => ({ x, y, z, r, w, t, H, mat, tint, mat2, tint2, id: `${Math.round(x)},${Math.round(z)}`, k: 0, open: t === 3 && !!store.seen[key]?.open?.includes(`${Math.round(x)},${Math.round(z)}`) })); murals = J.murals.map((m) => ({ m, mesh: null })); const solid = J.props.filter((p) => SOLID[p.t]).map((p) => [p.x, p.z, p.t === 'column' ? (p.s || 1) : (p.rad || SOLID[p.t])]); L.space = settleStanding(L, solid); wander = new Wander(L, index.find((l) => l.k === key)?.w || [], key, L.space.caps); buildFlames(J.lights); ways = doors.some((d) => d.t === 3) ? wayOut() : null; buildCells(); clearSigns(); mapImg = [];
     if (store.gm) await loadGM();
     const s = spot && L.settle(spot[0], spot[1], spot[2], 40) || L.settle(...entrance(), 60);
@@ -77,9 +78,9 @@ function* wayOut() { // worked out a little each frame: it takes a while on a bi
   }
 }
 const air = { d: .011, see: 170, glow: 0, lit: 0 }; // lit: the room has its own lamps or magic // glow: a great space lit dimly all over by what grows in it
-const see = () => (L.J.sky ? (coarse ? 330 : 460) : air.see) * Q.see; // open country is seen from further off
+const see = () => (L.J.sky ? (coarse ? 330 : 460) : air.see) * Q.see, outdoorFog = () => L?.J.fog ?? .0013; // open country is seen from further off
 const depth = () => { const d = Math.round(-me.y / 5) * 5; return d > 4 ? `${d} ft below the city` : d < -4 ? `${-d} ft above the city` : 'At city level'; };
-const entrance = () => { if (L.J.sky) { const r = L.rooms.find((q) => q.id === 'AV-1'); return [r.x, r.y, r.z]; } const ups = L.J.links.filter((l) => l.q[1] > l.p[1]); if (ups.length) return ups[0].p; const r = L.rooms[0]; return [r.cx ?? r.x, r.y, r.cz ?? r.z]; };
+const entrance = () => { if (L.J.start) return L.J.start; if (L.J.sky) { const r = L.rooms.find((q) => q.id === 'AV-1'); return [r.x, r.y, r.z]; } const ups = L.J.links.filter((l) => l.q[1] > l.p[1]); if (ups.length) return ups[0].p; const r = L.rooms[0]; return [r.cx ?? r.x, r.y, r.cz ?? r.z]; };
 function place(s) { me.x = s.x; me.z = s.z; me.y = s.y; me.eye = s.y + EYE; me.p = s.p; me.air = false; me.vy = 0; dodge(); last[0] = 1e9; faceOpen(); }
 // step aside if a pillar, a table or a creature already stands here
 function dodge() {
@@ -232,14 +233,14 @@ function explore() {
   const r = o.reg[3] ? -1 : o.room; if (r !== room && !(r < 0 && room >= 0 && Math.hypot(L.rooms[room].cx - me.x, L.rooms[room].cz - me.z) < 14)) { room = r; if (r >= 0) enter(r); else ui.leave(); }
 }
 // room titles often give the game away, so players see a trimmed one
-const title = (r) => { const t = r.t || 'Unnamed room'; if (store.gm) return t; if (/secret|hidden|conceal|trap|false|fake|illus|ambush|disguis|decoy|lair|nest|den\b|treasur|wight|wraith|ghoul|ghost|zombie|undead|demon|dragon|wyrm|troll|goblin|ogre|giant|golem|spider|beast|monster|guard/i.test(t)) return /cave|tunnel|cavern/i.test(t) ? 'Unmarked cave' : 'Unmarked chamber'; return t.replace(/\s*\(.*$|[,;:]? (with|leading|leads|containing|guarded)\b.*$|:.*$/i, '').trim() || 'Unmarked chamber'; };
+const title = (r) => { const t = r.t || 'Unnamed room'; if (store.gm || r.d) return t; if (/secret|hidden|conceal|trap|false|fake|illus|ambush|disguis|decoy|lair|nest|den\b|treasur|wight|wraith|ghoul|ghost|zombie|undead|demon|dragon|wyrm|troll|goblin|ogre|giant|golem|spider|beast|monster|guard/i.test(t)) return /cave|tunnel|cavern/i.test(t) ? 'Unmarked cave' : 'Unmarked chamber'; return t.replace(/\s*\(.*$|[,;:]? (with|leading|leads|containing|guarded)\b.*$|:.*$/i, '').trim() || 'Unmarked chamber'; };
 app.title = title;
 const shown = (r) => ({ ...r, t: title(r) });
 function enter(i, quietly) { const r = L.rooms[i], s = store.seen[L.key], first = !s.rooms.includes(r.id); if (first) { s.rooms.push(r.id); app.dirty = true; } if (!quietly) ui.banner(title(r), `${index.find((l) => l.k === L.key).n}, ${depth().toLowerCase()}`, first); ui.card(shown(r), txt[r.id] || describe(i), store.gm ? gmTxt[r.id] : null, first, false, true); ui.count(s.rooms.length, L.rooms.length); }
 app.roomNotes = () => { if (mode !== 'walk' || room < 0) return; enter(room, true); ui.showCard(); };
 // a plain summary of what the model holds in a room, in our own words
 const MANY = { bench: 'benches', torch: 'torches', bookcase: 'bookcases', niche: 'niches', shelf: 'shelves', trash: 'litter', reeds: 'reeds', rubble: 'rubble', bones: 'bones', corpse: 'corpses', coins: 'coins', straw: 'straw', lichen: 'lichen', coral: 'coral', manacles: 'manacles', dais: 'daises', sarcophagus: 'sarcophagi', web: 'webs' }, MASS = new Set(['trash', 'rubble', 'bones', 'coins', 'straw', 'lichen', 'coral', 'manacles', 'reeds']);
-const ground = (r) => `${r.a > 9000 ? 'A wide stretch' : r.a > 2500 ? 'A stretch' : 'A small patch'} of open ground in the ruined city.`;
+const ground = (r) => r.d || `${r.a > 9000 ? 'A wide stretch' : r.a > 2500 ? 'A stretch' : 'A small patch'} of open ground in the ruined city.`;
 const SUBJ = { set: 'Set', thoth: 'Thoth', heqet: 'Heqet', geom: 'patterns', magic: 'magical signs', woman: 'women', sea: 'the sea', sun: 'the sun', moon: 'the moon', feast: 'a feast', hand: 'hands', ibis: 'ibises', croc: 'crocodiles', building: 'buildings' }, KIND = { paint: 'Wall paintings', mosaic: 'Mosaics', relief: 'Carved reliefs', graffiti: 'Graffiti', tapestry: 'Tapestries' };
 const list = (a) => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`;
 function describe(i) {
@@ -280,7 +281,7 @@ async function setMode(m) {
   if (!store.gm) m = 'walk'; if (m !== 'walk') clearSigns();
   mode = m; const g = m !== 'walk'; document.body.dataset.mode = m; if (!g) for (const e of pool) e.hidden = true; else if (!store.godHint) { store.godHint = 1; save(); toast(coarse ? 'Drag to move. Pinch to zoom or turn. Tap a room to see it.' : 'Drag or W A S D to move, right-drag to turn, scroll to zoom. Click a room to see it.'); } if (document.pointerLockElement) document.exitPointerLock();
   if (L) { L.group.visible = m !== 'all'; L.ceil.visible = m === 'walk'; } if (flames) flames.visible = m === 'walk'; for (const b of shafts) b.visible = m === 'walk';
-  const sky = !g && L?.J.sky; scene.fog.density = g ? 0 : sky ? .0017 : air.d; scene.fog.color.copy(sky ? SKY : FOG); scene.background.copy(sky ? SKY : FOG); lamp.visible = !g; spots.forEach((s) => { s.visible = !g; }); sun.intensity = g ? 3 : sky ? 2.7 : 0; hemi.intensity = g ? 4.6 : .3 * store.bright; cam.far = g ? 9000 : sky ? 2600 : 420; cam.near = g ? 2 : sky ? .5 : .25; cam.fov = g ? 45 : view(); cam.updateProjectionMatrix(); last[0] = 1e9;
+  const sky = !g && L?.J.sky; scene.fog.density = g ? 0 : sky ? outdoorFog() : air.d; scene.fog.color.copy(sky ? HORIZON : FOG); scene.background.copy(sky ? HORIZON : FOG); const dome = skyDome(); if (!dome.parent) scene.add(dome); dome.visible = !!sky; sun.position.copy(sky ? SUN : V3.set(.5, 1, .35)); lamp.visible = !g; spots.forEach((s) => { s.visible = !g; }); sun.intensity = g ? 3 : sky ? 2.7 : 0; hemi.intensity = g ? 4.6 : .3 * store.bright; cam.far = g ? L?.J.far || 9000 : sky ? L.J.far || 2600 : 420; cam.near = g ? 2 : sky ? .5 : .25; cam.fov = g ? 45 : view(); cam.updateProjectionMatrix(); last[0] = 1e9;
   if (m === 'god') { god.x = me.x; god.y = me.y; god.z = me.z; god.d = Math.min(god.d, 420); for (const a of murals) freeMural(a); }
   if (m === 'all') { pools.begin(); pools.end(); mobs.begin(); mobs.end(); shade.begin(); shade.end(); for (const d of doors) if (d.obj) { scene.remove(d.obj); d.obj = null; } if (!overview) await buildOverview(); const b = new THREE.Box3().setFromObject(overview), c = b.getCenter(new THREE.Vector3()); god.x = c.x; god.y = c.y; god.z = c.z; god.d = b.getSize(V3).length() * (innerWidth < innerHeight ? 1.15 : .75); god.po = 1.05; } else if (overview) overview.visible = false; if (m === 'all' && overview) overview.visible = true; if (m === 'all') { sun.intensity = 1.6; hemi.intensity = 1.5; } ui.mode(m); render(0);
 }
@@ -308,8 +309,8 @@ let clock = 0, acc = 0;
 const view = () => innerWidth < innerHeight ? 82 : 72; // a phone held upright gets a taller view, so walls and vaults tower
 function render(dt, still) {
   if (!L) return; renderer.info.reset(); clock += dt; const W = innerWidth, H = innerHeight; if (canvas._w !== W || canvas._h !== H) { canvas._w = W; canvas._h = H; renderer.setSize(W, H, false); cam.aspect = W / H; if (mode === 'walk') cam.fov = view(cam.aspect); cam.updateProjectionMatrix(); }
-  wander.step(dt, me.x, me.z);
-  if (mode === 'walk') {
+  wander.step(dt, me.x, me.z); if (L.J.sky) { tickSky(clock, mode === 'walk' ? 1 : .08); scene.fog.color.copy(mode === 'walk' ? HORIZON : FOG); }
+  if (mode === 'walk') { L.vista?.userData.grass(L, me.p, me.x, me.z);
     if (Math.hypot(me.x - last[0], me.z - last[1]) > 14) { last = [me.x, me.z]; refreshProps(me.x, me.z, see()); solids = near(L.J.props, 40).filter((p) => SOLID[p.t]); }
     walk(dt); refreshMurals(me.x, me.z, dt ? 1 : 99); stepDoors(dt, me.x, me.z, 150); drawMobs(clock, me.x, me.z, see() * .8); lightUp(dt || 1, clock); const bob = app.moving ? Math.sin(clock * 8.4) * .045 : 0;
     cam.position.set(me.x, me.eye + bob - me.dip, me.z); cam.rotation.set(me.pitch, me.yaw, 0); lamp.position.set(me.x + Math.cos(me.yaw) * 1.1 * hand.side - Math.sin(me.yaw) * .6, me.eye - .2, me.z - Math.sin(me.yaw) * 1.1 * hand.side - Math.cos(me.yaw) * .6); lamp.intensity = 72 * store.bright * (.96 + .04 * Math.sin(clock * 11) * Math.sin(clock * 4.1)); hemi.intensity = (L.J.sky ? 2.1 : .2 + .45 * air.lit + 1.6 * air.glow) * store.bright; if (L.J.sky) lamp.intensity = 0; useLight(L, me.p); breathe(dt || 1); U.uTime.value = clock; U.uBake.value = 1.15 * store.bright; U.uAo.value = 1; U.uLamp.value.copy(lamp.position); U.uLampK.value = L.J.sky ? 0 : 1.4 * store.bright;

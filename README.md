@@ -35,3 +35,5 @@ Player mode shows only what you have found. GM mode adds a god view, the whole m
 Built with [three.js](https://threejs.org) and [meshoptimizer](https://github.com/zeux/meshoptimizer) (both MIT licence).
 
 Settings has a Graphics choice. Automatic follows the frame rate of the device.
+
+The valley uses CC0 scans and sky from Poly Haven (Rico Cilliers, Dario Barresi, Rob Tuytel, Jarod Guest, Sergej Majboroda) and a CC0 recording of falling water (freesound.org/s/383732).
