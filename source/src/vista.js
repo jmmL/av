@@ -72,7 +72,7 @@ const LIGHT = `
   #include <colorspace_fragment>`;
 const HAZE = `
   float d = distance(vW, cameraPosition), h = 1. - exp(-d * .000075 * uHaze);
-  vec3 q = (vW - uFalls) * vec3(1., 1.6, 1.); float mist = exp(-dot(q, q) / 150000.) * smoothstep(20., 700., d) * .55 * uHaze;
+  vec3 q = (vW - uFalls) * vec3(1., 1.6, 1.); float mist = exp(-dot(q, q) / 230000.) * smoothstep(20., 700., d) * .72 * uHaze;
   float low = exp(-max(vW.y - uFalls.y, 0.) / 260.) * (1. - exp(-d / 5200.)) * .28 * uHaze;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uFog, 1.)).rgb, clamp(h + low, 0., .96));
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.82, .85, .88) * uTint, mist);`;
@@ -171,13 +171,13 @@ void main(){ float u = vU.x * 2. - 1., fall = vU.y * 26. + uTime * 2.6;   // str
   m.renderOrder = 3; m.frustumCulled = false; return m;
 }
 function cloud(F) {
-  const N = 46, P = [], A = [], h = (k) => { const q = Math.sin(k * 127.1 + 3.7) * 43758.5453; return q - Math.floor(q); };
-  for (let i = 0; i < N; i++) { const a = h(i) * 6.283, r = Math.sqrt(h(i + 91)) * 260; P.push(F.x + Math.cos(a) * r, F.bottom + 20 + h(i + 17) * h(i + 5) * 190, F.z + 90 + Math.sin(a) * r * .8); A.push(h(i + 41), h(i + 67), h(i + 29)); }
+  const N = 84, P = [], A = [], h = (k) => { const q = Math.sin(k * 127.1 + 3.7) * 43758.5453; return q - Math.floor(q); };
+  for (let i = 0; i < N; i++) { const a = h(i) * 6.283, r = Math.sqrt(h(i + 91)) * 300; P.push(F.x + Math.cos(a) * r, F.bottom + 15 + h(i + 17) * h(i + 5) * 300, F.z + 90 + Math.sin(a) * r * .8); A.push(h(i + 41), h(i + 67), h(i + 29)); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('seed', new THREE.Float32BufferAttribute(A, 3));
   const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...V, uPx: { value: 500 } },
     vertexShader: `attribute vec3 seed; uniform float uTime, uPx; varying float vA;
 void main(){ vec3 p = position + vec3(sin(uTime * .11 + seed.x * 6.3) * 45., sin(uTime * .17 + seed.y * 6.3) * 18., cos(uTime * .09 + seed.z * 6.3) * 35.);
-  vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = min(uPx * (130. + 110. * seed.x) / max(-mv.z, 1.), 380.); vA = (.10 + .09 * seed.y) * smoothstep(90., 420., -mv.z); }`,
+  vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = min(uPx * (150. + 130. * seed.x) / max(-mv.z, 1.), 340.); vA = (.13 + .12 * seed.y) * smoothstep(90., 420., -mv.z); }`,
     fragmentShader: 'uniform vec3 uTint; varying float vA; void main(){ float r = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(.88, .90, .93) * uTint, vA * smoothstep(1., .0, r)); }' }));
   m.renderOrder = 4; m.frustumCulled = false; m.onBeforeRender = (r, s, c) => { const t = r.getRenderTarget(); m.material.uniforms.uPx.value = (t ? t.height : r.domElement.height) / (2 * Math.tan(c.fov * Math.PI / 360)); };
   return m;
