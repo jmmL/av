@@ -24,7 +24,7 @@ export class Torches {
     const up = Math.min(1.35, me.pitch + .16), dx = -Math.sin(me.yaw), dz = -Math.cos(me.yaw), t = { ...this.make(), p: me.p, x: me.x, y: me.y + 4.6, z: me.z, vx: dx * Math.cos(up) * SPEED, vy: Math.sin(up) * SPEED, vz: dz * Math.cos(up) * SPEED, age: 0, hitAt: -1, out: false, rest: false, spin: 0, from: me.y, yaw: me.yaw };
     this.group.add(t.o); this.list.push(t); this.place(t); this.sound?.knock('throw', 0); return true;
   }
-  quench(t, quiet) { if (t.out) return; t.out = true; t.flame.visible = t.halo.visible = false; if (!quiet) { this.sound?.knock('hiss', t.dist || 0); this.onOut?.(); } }
+  quench(t, quiet) { if (t.out) return; t.out = true; t.flame.visible = t.halo.visible = false; if (!quiet) this.sound?.knock('hiss', t.dist || 0); }
   remove(t) { this.group.remove(t.o); t.body.children.forEach((m) => m.geometry.dispose()); t.flame.material.dispose(); t.halo.material.dispose(); this.list.splice(this.list.indexOf(t), 1); }
   clear() { while (this.list.length) this.remove(this.list[0]); this.light(null, [], null); }
   place(t) { t.o.position.set(t.x, t.y + .12, t.z); if (t.rest) t.body.rotation.set(Math.PI / 2 - .16, t.yaw + t.spin, 0, 'YXZ'); else t.body.rotation.set(t.spin, t.yaw, 0, 'YXZ'); t.flame.position.set(t.rest ? -Math.sin(t.yaw + t.spin + Math.PI) * .7 : 0, .55, t.rest ? -Math.cos(t.yaw + t.spin + Math.PI) * .7 : 0); t.halo.position.copy(t.flame.position); }

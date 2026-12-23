@@ -21,7 +21,7 @@ Open the GitHub Pages address of this repository. To run it on your own computer
 | Journal | Journal | J |
 | God view (GM) | God view | G |
 
-The strip across the top is a compass. It marks famous places and ways up and down that you have found, plus stairs close by; in GM mode it marks all of them and the secret doors. A thrown torch lights what is round where it lands. Each thing it hits gives it an even chance of going out, and it sets nothing alight.
+The strip across the top is a compass. It marks famous places and ways up and down that you have found, plus stairs close by; in GM mode it marks all of them and the secret doors. Only the nearest few are marked at once. A thrown torch lights what is round where it lands. Each thing it hits gives it an even chance of going out, and it sets nothing alight.
 
 Go to lists the famous places and the levels, searches rooms, and takes you back to where you were. Settings has volume sliders for the music and the creature sounds, and the look speed. Time passes slowly on the surface; Time up top holds it at day or night. Sound starts after the first tap or click. On an iPhone, turn silent mode off to hear it.
 

@@ -47,7 +47,6 @@ const things = finishes(), builder = new Builder(coarse ? 1.5e6 : 4e6), pools = 
 const glow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, 'rgba(255,225,170,.75)'); r.addColorStop(.5, 'rgba(255,170,90,.2)'); r.addColorStop(1, 'rgba(255,140,60,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const hand = new Lantern(glow, coarse);
 const torches = new Torches(scene, glow, sound), compass = new Compass($('compass'));
-torches.onOut = () => toast('The torch went out');
 const scans = new Scans(scene); scans.load().then(() => { last[0] = 1e9; });
 const people = new People(scene); people.ready = () => { last[0] = 1e9; };
 const shade = new Shadows(scene); let Q = null;
@@ -65,7 +64,7 @@ async function openLevel(key, spot) {
     const [nl, t] = await Promise.all([fetchLevel(key), index[0].text ? fetch(`data/text/${key}.json`).then((r) => r.ok ? r.json() : {}).catch(() => ({})) : {}]);
     if (L) { dropLight(); scene.remove(L.group); L.dispose(); pools.clear(); mobs.clear(); scans.clear(); people.clear(); torches.clear(); builder.drop(); builder.trim(); for (const m of murals) freeMural(m); for (const d of doors) d.obj && scene.remove(d.obj); if (flames) { scene.remove(flames); flames.geometry.dispose(); } if (overview) { scene.remove(overview); overview = null; } }
     L = nl; txt = t; gmTxt = {}; store.level = key; if (L.J.chasm) L.group.add(L.chasm = buildChasm(L)); if (key === 'EX') try { L.group.add(L.vista = await buildVista(quality.name === 'low')); } catch (e) { console.error(e); toast('The view did not load. Check your connection and try again.'); } scene.add(L.group); room = -2; last[0] = 1e9; if (dragon) { dragon.removeFromParent(); dragon = null; } if (key === 'AV') scene.add(dragon = makeDragon()); indoors = 0; dim = clk.covered;
-    const J = L.J; doors = J.doors.map(([x, y, z, r, w, t, H, mat, tint, mat2 = mat, tint2 = tint]) => ({ x, y, z, r, w, t, H, mat, tint, mat2, tint2, id: `${Math.round(x)},${Math.round(z)}`, k: 0, open: t === 3 && !!store.seen[key]?.open?.includes(`${Math.round(x)},${Math.round(z)}`) })); murals = J.murals.map((m) => ({ m, mesh: null })); const solid = J.props.filter((p) => SOLID[p.t]).map((p) => [p.x, p.z, p.t === 'column' ? (p.s || 1) : (p.rad || SOLID[p.t])]); L.space = settleStanding(L, solid); const li = index.find((l) => l.k === key), at = spot || entrance(); wander = new Wander(L, li?.w || [], key, L.space.caps, li?.enc, clk.night, [at[0], at[2]]); buildFlames(lamps()); ways = doors.some((d) => d.t === 3) ? wayOut() : null; buildCells(); clearSigns(); mapImg = [];
+    const J = L.J; doors = J.doors.map(([x, y, z, r, w, t, H, mat, tint, mat2 = mat, tint2 = tint, how = [t === 3 || t === 2 ? 3 : t === 1 ? 2 : 0, -1, 1, 1.5]]) => ({ x, y, z, r, w, t, H, mat, tint, mat2, tint2, how, id: `${Math.round(x)},${Math.round(z)}`, k: 0, open: t === 3 && !!store.seen[key]?.open?.includes(`${Math.round(x)},${Math.round(z)}`) })); murals = J.murals.map((m) => ({ m, mesh: null })); const solid = J.props.filter((p) => SOLID[p.t]).map((p) => [p.x, p.z, p.t === 'column' ? (p.s || 1) : (p.rad || SOLID[p.t])]); L.space = settleStanding(L, solid); const li = index.find((l) => l.k === key), at = spot || entrance(); wander = new Wander(L, li?.w || [], key, L.space.caps, li?.enc, clk.night, [at[0], at[2]]); buildFlames(lamps()); ways = doors.some((d) => d.t === 3) ? wayOut() : null; buildCells(); clearSigns(); mapImg = [];
     if (store.gm) await loadGM();
     const s = spot && L.settle(spot[0], spot[1], spot[2], 40) || L.settle(...entrance(), 60);
     if (s) place(s); god.x = me.x; god.z = me.z; god.y = me.y; ui.level(index.find((l) => l.k === key), store.seen[key]?.rooms?.length || 0); save(); setMode(mode === 'all' ? 'god' : mode);
@@ -175,21 +174,23 @@ const freeSign = (s) => { s.removeFromParent(); s.material.map.dispose(); s.mate
 function clearSigns() { for (const s of signs) s && freeSign(s); signs = []; }
 function where(l) { const up = l.q[1] > l.p[1] + 5, dn = l.q[1] < l.p[1] - 5, t = l.to === L.key ? null : index.find((q) => q.k === l.to); return [`${up ? '\u25b2 ' : dn ? '\u25bc ' : ''}${t ? short(t) : 'This level'}`, t ? t.n.split(' · ')[1] || t.n : l.n]; }
 function stepSigns() { L.J.links.forEach((l, i) => { const d = Math.hypot(l.p[0] - me.x, l.p[2] - me.z), on = mode === 'walk' && d < 80 && Math.abs(l.p[1] - me.y) < 25; if (on && !signs[i]) { const o = L.settle(l.p[0], l.p[1], l.p[2], 12), s = signs[i] = sign(...where(l)); s.position.set(l.p[0], (o ? o.y : l.p[1]) + 6.6 + 1.6 * L.J.links.slice(0, i).filter((q) => Math.hypot(q.p[0] - l.p[0], q.p[2] - l.p[2]) < 3).length, l.p[2]); scene.add(s); } else if (!on && signs[i]) { freeSign(signs[i]); signs[i] = null; } }); }
+// how a door opens is worked out when the levels are built (src/doorfit.py): 0 one hinged leaf, 1 two, 2 a sliding pair, 3 sinks into the floor
+const doorTop = (d) => Math.min(d.t === 1 ? 10 : H0, d.H - .3);
 function doorObj(d) {
   if (d.t === 3) return secretObj(d);
-  const o = new THREE.Group(), w = d.w, top = Math.min(d.t === 1 ? 10 : H0, d.H - .3), th = 1.5, st = ['#8d8474', '#b9bcc4', '#666d58', '#8a8172'][d.t], k = new Kit();
+  const o = new THREE.Group(), w = d.w, top = doorTop(d), th = 1.5, st = ['#8d8474', '#b9bcc4', '#666d58', '#8a8172'][d.t], k = new Kit();
   if (d.H > top + .2) o.add(wallBox(d, w + .8, d.H - top + .3, th, top)); for (const s of [-1, 1]) k.box(st, .5, top, th + .25, s * (w / 2 + .1), 0, 0); if (d.t !== 3) k.box(st, w + 1.2, .5, th + .3, 0, top - .1, 0); o.add(new THREE.Mesh(k.geo(), doorMat));
-  const leaves = d.t === 1 ? 2 : 1; d.leaf = [];
-  for (let i = 0; i < leaves; i++) { const q = new Kit(), lw = w / leaves; if (d.t === 0) { q.box('#6e4a2a', lw - .1, top - .1, .3, lw / 2, .05, 0); for (let j = 1; j < 5; j++) q.box('#4e3420', .06, top - .1, .34, lw * j / 5, .05, 0); for (const y of [1.2, top - 1.8]) q.box('#4a4c50', lw - .3, .35, .4, lw / 2, y, 0); q.ring('#4a4c50', .3, .07, lw - .6, 3.4, .26, 0, 0, 8); q.ring('#4a4c50', .3, .07, lw - .6, 3.4, -.26, 0, 0, 8); } else if (d.t === 1) { q.box('#9aa0ac', lw, top - .1, .5, lw / 2, .05, 0); q.box('#7f8694', lw * .7, top * .28, .6, lw / 2, top * .1, 0); q.box('#7f8694', lw * .7, top * .28, .6, lw / 2, top * .58, 0); } else q.box(d.t === 3 ? '#8f8674' : '#5c6650', lw - .06, top - .06, .7, lw / 2, .03, 0); const lf = new THREE.Mesh(q.geo(), doorMat), g = new THREE.Group(); g.add(lf); if (i) { g.scale.x = -1; lf.material = doorMat2; } g.position.x = i ? w / 2 : -w / 2; o.add(g); d.leaf.push(g); }
+  const [kind, hinge] = d.how, leaves = kind === 1 || kind === 2 ? 2 : 1; d.leaf = [];
+  for (let i = 0; i < leaves; i++) { const q = new Kit(), lw = w / leaves; if (d.t === 0) { q.box('#6e4a2a', lw - .1, top - .1, .3, lw / 2, .05, 0); for (let j = 1; j < 5; j++) q.box('#4e3420', .06, top - .1, .34, lw * j / 5, .05, 0); for (const y of [1.2, top - 1.8]) q.box('#4a4c50', lw - .3, .35, .4, lw / 2, y, 0); q.ring('#4a4c50', .3, .07, lw - .6, 3.4, .26, 0, 0, 8); q.ring('#4a4c50', .3, .07, lw - .6, 3.4, -.26, 0, 0, 8); } else if (d.t === 1) { q.box('#9aa0ac', lw, top - .1, .5, lw / 2, .05, 0); q.box('#7f8694', lw * .7, top * .28, .6, lw / 2, top * .1, 0); q.box('#7f8694', lw * .7, top * .28, .6, lw / 2, top * .58, 0); } else q.box(d.t === 3 ? '#8f8674' : '#5c6650', lw - .06, top - .06, .7, lw / 2, .03, 0); const lf = new THREE.Mesh(q.geo(), doorMat), g = new THREE.Group(); g.add(lf); const side = leaves === 2 ? (i ? 1 : -1) : hinge; if (side > 0) { g.scale.x = -1; lf.material = doorMat2; } g.position.x = side * w / 2; g.userData.side = side; o.add(g); d.leaf.push(g); }
   o.position.set(d.x, d.y, d.z); o.rotation.y = d.r; return o;
 }
 const doorMat2 = doorMat.clone(); doorMat2.side = THREE.DoubleSide;
 function stepDoors(dt, cx, cz, R) {
   for (const d of doors) {
     const dist = Math.hypot(d.x - cx, d.z - cz); if (dist > R + 25) { if (d.obj) { scene.remove(d.obj); d.obj.traverse((m) => { if (m.isSprite) { m.material.map.dispose(); m.material.dispose(); } else m.geometry?.dispose(); }); d.obj = null; } continue; } if (dist < R && !d.obj) scene.add(d.obj = doorObj(d)); if (!d.obj) continue;
-    let want = d.t === 3 ? d.open || store.gm && mode === 'walk' && dist < 9 && Math.abs(d.y - me.y) < 8 : mode === 'walk' && dist < 8 && Math.abs(d.y - me.y) < 8; if (!want && d.t !== 3) for (const g of wander.groups) if (Math.hypot(g.x - d.x, g.z - d.z) < 8) { want = true; break; }
+    let want = d.t === 3 ? d.open || store.gm && mode === 'walk' && dist < 9 && Math.abs(d.y - me.y) < 8 : mode === 'walk' && dist < 10 && Math.abs(d.y - me.y) < 8; if (!want && d.t !== 3) for (const g of wander.groups) if (Math.hypot(g.x - d.x, g.z - d.z) < 8) { want = true; break; }
     if (want && d.k === 0 && mode === 'walk' && Math.abs(d.y - me.y) < 14) sound.door(d.t === 0 ? 'wood' : d.t === 3 ? 'secret' : 'stone', dist);
-    d.k += (want ? 1 : -1) * dt * (d.t ? 1.1 : 1.8); d.k = Math.min(1, Math.max(0, d.k)); const e = d.k * d.k * (3 - 2 * d.k); d.leaf.forEach((g, i) => { if (d.t === 0) g.rotation.y = -e * 1.65; else if (d.t === 1) g.position.x = (i ? 1 : -1) * (d.w / 2 + e * d.w * .46); else g.position.y = -e * (d.t === 3 ? d.H + .4 : H0) * .985; }); }
+    const [kind, , swing, angle] = d.how; d.k += (want ? 1 : -1) * dt * (kind < 2 ? 1.8 : 1.1); d.k = Math.min(1, Math.max(0, d.k)); const e = d.k * d.k * (3 - 2 * d.k); d.leaf.forEach((g) => { const side = g.userData.side; if (kind < 2) g.rotation.y = side * swing * e * angle; else if (kind === 2) g.position.x = side * (d.w / 2 + e * d.w * .46); else g.position.y = -e * (d.t === 3 ? d.H + .4 : doorTop(d)) * .985; }); }
 }
 const WIDE = /wolf|lizard$|squid|jelly|centipede|spider|dragon|salamander|setbeast|frog|cephalopod|xorn|achaierai|selenite|c_lion|kaliyani/, BODILESS = /ghost|wraith|shadow|fish/, VARIED = /^(halfling|human|priscian|varlet|cultist|guildsman|wiskin|thorcin|caveman|slave)$/;
 function drawMobs(t, cx, cz, R) {
@@ -205,7 +206,8 @@ const input = { f: 0, s: 0, run: false, keys: new Set() }, SOLID = { column: 1, 
 function can(x, z) { // returns the new floor, or a reason not to go there
   let o = L.at(me.p, x, z); if (!o) return 'wall'; const h = top(x, z, o.h), f = o.f, was = L.at(me.p, me.x, me.z, tmpB), wf = was ? was.f : 0, dy = h - me.y;
   if (me.air ? dy > 2.2 : Math.abs(dy) > ((f | wf) & 4 ? 13 : STEP)) return dy; for (let i = 0; i < 8; i++) { const q = L.at(me.p, x + Math.cos(i * .785) * RAD, z + Math.sin(i * .785) * RAD, tmpC); if (!q || shutOff(h, o.reg[1], q)) return 'wall'; }
-  for (const d of doors) if (d.t === 3 && !d.open && !(store.gm && d.k > .6) && Math.abs(d.y - me.y) < 6) { const dx = x - d.x, dz = z - d.z, c = Math.cos(d.r), s = Math.sin(d.r), u = dx * c - dz * s, v = dx * s + dz * c; if (Math.abs(u) < d.w / 2 + .5 && Math.abs(v) < 1.5) { const v0 = (me.x - d.x) * s + (me.z - d.z) * c; if (Math.abs(v) < Math.abs(v0)) return 'secret'; } }
+  for (const d of doors) { // a shut door stops you: a secret one until it is opened, the others until they are most of the way
+    const hid = d.t === 3; if (Math.abs(d.y - me.y) >= 6 || (hid ? d.open || store.gm && d.k > .6 : d.k > .6)) continue; const dx = x - d.x, dz = z - d.z, c = Math.cos(d.r), s = Math.sin(d.r), u = dx * c - dz * s, v = dx * s + dz * c; if (Math.abs(u) < d.w / 2 + (hid ? .5 : 0) && Math.abs(v) < (hid ? 1.5 : .9)) { const v0 = (me.x - d.x) * s + (me.z - d.z) * c; if (Math.abs(v) < Math.abs(v0)) return 'door'; } }
   return { h };
 }
 const tmpB = {}, tmpC = {};
@@ -310,8 +312,16 @@ app.mapTap = (x, y, k) => {
 };
 
 // ---------- compass and torches ----------
-// What the compass shows. A player sees the famous places already found, stairs and ways out already found, and those close by.
-// The GM sees every one of them, and the secret doors.
+// What the compass may show. A player: the famous places already found, stairs and ways out already found, and those close by.
+// The GM: every one of them, and the secret doors. Only a few of these are marked at once, the nearest of each sort.
+function fewest(list) {
+  const d = (q) => Math.hypot(q.x - me.x, q.z - me.z), out = [];
+  const take = (n, want, cost = d, apart = 0) => { let k = 0; for (const q of list.filter(want).sort((a, b) => cost(a) - cost(b))) { if (k === n) break; if (out.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < apart)) continue; out.push(q); k++; } };
+  take(2, (q) => q.type === 'place');
+  take(2, (q) => q.type === 'up' || q.type === 'down' || q.type === 'level' && d(q) < 60, (q) => d(q) + (q.type === 'level' ? 200 : 0), 40); // stairs first, and one mark for a cluster of them
+  take(1, (q) => q.type === 'secret' && d(q) < 60);
+  return out;
+}
 function sights() {
   const out = [], gm = store.gm, s = store.seen[L.key], fc = FC(), sky = L.J.sky, dist = (x, z) => Math.hypot(x - me.x, z - me.z);
   const found = L._places ||= PLACES.filter((q) => q.k === L.key).map((q) => { const at = L.settle(q.at[0], q.at[1], q.at[2], 40); return { q, at, x: q.look ? q.look[0] : q.at[0] - Math.sin(q.yaw) * 25, z: q.look ? q.look[1] : q.at[2] - Math.cos(q.yaw) * 25 }; });
@@ -325,7 +335,7 @@ function sights() {
   }
   for (const h of hatches()) if (h.p === me.p && (gm || dist(h.x, h.z) < 60 && !ways)) way(h.x, h.z, me.y, h.to[1], gm ? h.text : h.text.replace(/ to .*/, ''));
   if (gm) for (const d of doors) if (d.t === 3) out.push({ type: 'secret', name: 'Secret door', x: d.x, z: d.z });
-  return out;
+  return fewest(out);
 }
 // what a flying torch can knock into near it: [x, z, radius, floor, top]
 function inTheWay(t) {
