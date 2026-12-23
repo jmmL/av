@@ -20,23 +20,25 @@ import { finishes } from './finish.js';
 import { Lantern } from './lantern.js';
 import { ui, $, toast, renderText } from './ui.js';
 import { PLACES } from './places.js';
+import { vantage } from './vantage.js';
 import { Sound } from './audio.js';
 import { Scans } from './scans.js';
 import { People } from './people.js';
-import { buildChasm, inChasm } from './chasm.js';
+import { buildChasm, inChasm, roarAt } from './chasm.js';
 import { buildVista, sky as skyDome, tickSky, daylight, lantern as vistaLamp, HORIZON, SUN } from './vista.js';
 import { Clock } from './daynight.js';
 import { makeDragon } from './craas.js';
 import { Climb, wayKind } from './climb.js';
 import { Compass } from './compass.js';
 import { Torches } from './torch.js';
+import { Reveal, photos } from './reveal.js';
 
 const REACH = 60; // feet the lantern's light travels
 const EYE = 5.1, RAD = .95, STEP = 3.1, coarse = matchMedia('(pointer: coarse)').matches;
 const store = (() => { try { return JSON.parse(localStorage.getItem('av-walk') || '{}'); } catch { return {}; } })();
 const save = () => { try { localStorage.setItem('av-walk', JSON.stringify(store)); } catch { /* private mode: progress lasts for this visit */ } };
 store.seen ||= {}; store.bright ??= 1; store.gm ??= false; store.music ??= .5; store.sfx ??= .7; store.look ??= 1;
-const sound = new Sound(store), clk = new Clock(store);
+const sound = new Sound(store), clk = new Clock(store), reveal = new Reveal(store, () => { app.dirty = true; });
 let climb = null, dragon = null, indoors = 0, shownTime = '', dim = false;
 const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse, powerPreference: 'high-performance' });
 initTextures(renderer); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.info.autoReset = false;
@@ -63,7 +65,7 @@ async function openLevel(key, spot) {
   try {
     const [nl, t] = await Promise.all([fetchLevel(key), index[0].text ? fetch(`data/text/${key}.json`).then((r) => r.ok ? r.json() : {}).catch(() => ({})) : {}]);
     if (L) { dropLight(); scene.remove(L.group); L.dispose(); pools.clear(); mobs.clear(); scans.clear(); people.clear(); torches.clear(); builder.drop(); builder.trim(); for (const m of murals) freeMural(m); for (const d of doors) d.obj && scene.remove(d.obj); if (flames) { scene.remove(flames); flames.geometry.dispose(); } if (overview) { scene.remove(overview); overview = null; } }
-    L = nl; txt = t; gmTxt = {}; store.level = key; if (L.J.chasm) L.group.add(L.chasm = buildChasm(L)); if (key === 'EX') try { L.group.add(L.vista = await buildVista(quality.name === 'low')); } catch (e) { console.error(e); toast('The view did not load. Check your connection and try again.'); } scene.add(L.group); room = -2; last[0] = 1e9; if (dragon) { dragon.removeFromParent(); dragon = null; } if (key === 'AV') scene.add(dragon = makeDragon()); indoors = 0; dim = clk.covered;
+    L = nl; txt = t; gmTxt = {}; store.level = key; reveal.end(); photo.close(); if (L.J.chasm) { L.group.add(L.chasm = buildChasm(L)); L.roar = roarAt(); } if (key === 'EX') try { L.group.add(L.vista = await buildVista(quality.name === 'low')); } catch (e) { console.error(e); toast('The view did not load. Check your connection and try again.'); } scene.add(L.group); room = -2; last[0] = 1e9; if (dragon) { dragon.removeFromParent(); dragon = null; } if (key === 'AV') scene.add(dragon = makeDragon()); indoors = 0; dim = clk.covered;
     const J = L.J; doors = J.doors.map(([x, y, z, r, w, t, H, mat, tint, mat2 = mat, tint2 = tint, how = [t === 3 || t === 2 ? 3 : t === 1 ? 2 : 0, -1, 1, 1.5]]) => ({ x, y, z, r, w, t, H, mat, tint, mat2, tint2, how, id: `${Math.round(x)},${Math.round(z)}`, k: 0, open: t === 3 && !!store.seen[key]?.open?.includes(`${Math.round(x)},${Math.round(z)}`) })); murals = J.murals.map((m) => ({ m, mesh: null })); const solid = J.props.filter((p) => SOLID[p.t]).map((p) => [p.x, p.z, p.t === 'column' ? (p.s || 1) : (p.rad || SOLID[p.t])]); L.space = settleStanding(L, solid); const li = index.find((l) => l.k === key), at = spot || entrance(); wander = new Wander(L, li?.w || [], key, L.space.caps, li?.enc, clk.night, [at[0], at[2]]); buildFlames(lamps()); ways = doors.some((d) => d.t === 3) ? wayOut() : null; buildCells(); clearSigns(); mapImg = [];
     if (store.gm) await loadGM();
     const s = spot && L.settle(spot[0], spot[1], spot[2], 40) || L.settle(...entrance(), 60);
@@ -368,7 +370,18 @@ function tap(px, py) {
   if (!best) return ui.card(null); app.pick = best; if (best.room >= 0) { const r = L.rooms[best.room]; ui.card(r, txt[r.id] || describe(best.room), store.gm ? gmTxt[r.id] : null, false, true); } else ui.card({ id: '', t: 'Passage' }, '', null, false, true);
 }
 app.walkHere = () => { endClimb(); const b = app.pick; if (b) { const s = L.settle(b.x, b.y, b.z, 14); if (s) { mark(); place(s); setMode('walk'); } } };
-app.goRoom = async (key, id) => { endClimb(); mark(); const go = () => { const r = L.rooms.find((q) => q.id === id); if (!r) return; const s = L.settle(r.cx ?? r.x, r.y, r.cz ?? r.z, 25); if (s) place(s); room = -2; if (mode !== 'walk') { mode = 'god'; setMode('god'); god.d = 150; } }; if (L.key !== key) { const r = index.find((l) => l.k === key).r.find((q) => q[0] === id); await openLevel(key, r && [r[2], r[3], r[4]]); } go(); };
+// Jumping to a room puts you at its best view. A famous place keeps the one chosen for it by hand.
+app.goRoom = async (key, id) => {
+  const i = PLACES.findIndex((q) => q.k === key && q.r?.includes(id)); if (i >= 0 && mode === 'walk') return app.goPlace(i);
+  endClimb(); mark();
+  if (L.key !== key) { const r = index.find((l) => l.k === key).r.find((q) => q[0] === id); await openLevel(key, r && [r[2], r[3], r[4]]); }
+  const n = L.rooms.findIndex((q) => q.id === id); if (n < 0) return; const r = L.rooms[n];
+  const s = L.settle(r.cx ?? r.x, r.y, r.cz ?? r.z, 25); if (s) place(s); room = -2;
+  if (mode !== 'walk') { mode = 'god'; setMode('god'); god.d = 150; return; }
+  await ready();
+  const v = L.J.sky ? null : vantage(L, n, [...L.J.props.filter((p) => SOLID[p.t]).map((p) => [p.x, p.z, p.t === 'column' ? (p.s || 1) : (p.rad || SOLID[p.t])]), ...L.J.npcs.map((p) => [p[0], p[2], 2])]);
+  if (v) { place(v); me.x = v.x; me.z = v.z; me.y = v.y; me.eye = v.y + EYE; me.yaw = v.yaw; me.pitch = v.pitch; store.pos = [me.x, me.y, me.z]; save(); }
+};
 const labels = $('labels'), pool = [];
 function drawLabels() {
   const list = []; if (mode === 'god' && L) { for (const r of L.rooms) list.push([r.cx ?? r.x, r.y + 9, r.cz ?? r.z, r.id.replace(/^.*-/, ''), 'r', r.t]); if (app.showMobs !== false) { for (const p of L.J.npcs) if (p[6]) list.push([p[0], p[1] + 9 * p[5], p[2], p[6], 'n']); for (const g of wander.groups) list.push([g.x, g.y + 11, g.z, g.name, 'w']); } } else if (mode === 'all' && overview) for (const m of overview.children) list.push([...m.userData.c, short(index.find((l) => l.k === m.userData.key)), 'l']);
@@ -403,7 +416,8 @@ function render(dt, still) {
     if (Math.hypot(me.x - last[0], me.z - last[1]) > 14) { last = [me.x, me.z]; refreshProps(me.x, me.z, see()); solids = near(L.J.props, 40).filter((p) => SOLID[p.t]); }
     walk(dt); torches.step(dt, L, me, doors, inTheWay); refreshMurals(me.x, me.z, dt ? 1 : 99); stepDoors(dt, me.x, me.z, 150); drawMobs(clock, me.x, me.z, see() * .8); lightUp(dt || 1, clock); const bob = app.moving ? Math.sin(clock * 8.4) * .045 : 0;
     cam.position.set(me.x, me.eye + bob - me.dip, me.z); cam.rotation.set(me.pitch, me.yaw, 0); lamp.position.set(me.x + Math.cos(me.yaw) * 1.1 * hand.side - Math.sin(me.yaw) * .6, me.eye - .2, me.z - Math.sin(me.yaw) * 1.1 * hand.side - Math.cos(me.yaw) * .6); lamp.intensity = 72 * store.bright * (.96 + .04 * Math.sin(clock * 11) * Math.sin(clock * 4.1)); if (L.J.sky) lamp.intensity *= want; else hemi.intensity = (.2 + .45 * air.lit + 1.6 * air.glow) * store.bright; vistaLamp(lamp.position, L.J.sky ? want * store.bright : 0); useLight(L, me.p); breathe(dt || 1); U.uTime.value = clock; U.uBake.value = 1.15 * store.bright; U.uAo.value = 1; U.uLamp.value.copy(lamp.position); U.uLampK.value = 1.4 * store.bright * want;
-    sound.tick(dt, L, me, wander, room, inChasm(L.J, me.x, me.y, me.z, 25));
+    sound.tick(dt, L, me, wander, room, inChasm(L.J, me.x, me.y, me.z, 25)); if (dt) reveal.tick(dt, L, me, room, sound, `${index.find((l) => l.k === L.key).n} · ${depth().toLowerCase()}`);
+    const clear = reveal.left > 0 || document.body.classList.contains('photo'); for (const s of signs) if (s) s.visible = !clear;
     acc += dt; if (acc > .2 || !dt) { acc = 0; stepSigns(); explore(); prompt(); drawMap($('mini'), false); compass.set(sights()); }
     compass.draw(me.x, me.z, me.yaw);
   } else { U.uBake.value = U.uAo.value = U.uLampK.value = 0; godKeys(dt); orbit(); if (mode === 'god') { if (last[0] === 1e9 || Math.hypot(god.x - last[0], god.z - last[1]) > 60) { last = [god.x, god.z]; refreshProps(god.x, god.z, coarse ? 260 : 500); } drawMobs(clock, god.x, god.z, coarse ? 260 : 500); stepDoors(dt, god.x, god.z, coarse ? 200 : 400); } }
@@ -412,6 +426,7 @@ function render(dt, still) {
 }
 function godKeys(dt) { const k = input.keys, v = (input.run ? 1400 : 650) * dt; const f = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0), s = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0); if (f || s) pan(-s * v, f * v); god.az += ((k.has('q') ? 1 : 0) - (k.has('e') ? 1 : 0)) * dt * 1.6; }
 function orbit() { god.po = Math.min(1.5, Math.max(.08, god.po)); god.d = Math.min(8000, Math.max(25, god.d)); const s = Math.sin(god.po); cam.position.set(god.x + Math.sin(god.az) * s * god.d, god.y + Math.cos(god.po) * god.d, god.z + Math.cos(god.az) * s * god.d); cam.lookAt(god.x, god.y, god.z); }
+app.reveal = reveal; app.closeMenus = () => ui.closeMenus(); const photo = photos(app, toast); app.photo = photo;
 app.builder = builder; app.ready3d = ready; app.showMeter = (on) => { store.fps = on; save(); meter.show(on); };
 app.setQuality = (v) => { store.quality = v; save(); quality.set(v); last[0] = 1e9; for (const m of murals) freeMural(m); }; app.render = render; app.overlap = overlap; app.openLevel = openLevel; app.setMode = setMode; app.drawMap = drawMap; app.loadGM = loadGM; app.setGM = async (on) => { store.gm = on; save(); document.body.dataset.role = on ? 'gm' : 'player'; for (const d of doors) if (d.obj) { scene.remove(d.obj); d.obj = null; } if (!on && mode !== 'walk') setMode('walk'); if (on) await loadGM(); if (room >= 0 && mode === 'walk') enter(room); }; app.travel = async (key, p) => { mark(); if (key !== L.key) await openLevel(key, p); else jump(p); if (mode !== 'walk') { mode = 'god'; setMode('god'); } }; app.enter = () => { if (room >= 0 && mode === 'walk') enter(room); }; app.save = save; app.jump = jump; app.tap = tap; app.can = can; app.scene = scene; app.renderer = renderer; app.THREE = { Scene: THREE.Scene, PerspectiveCamera: THREE.PerspectiveCamera, Color: THREE.Color, Vector3: THREE.Vector3, Mesh: THREE.Mesh, BoxGeometry: THREE.BoxGeometry, MeshLambertMaterial: THREE.MeshLambertMaterial, HemisphereLight: THREE.HemisphereLight, DirectionalLight: THREE.DirectionalLight, WebGLRenderTarget: THREE.WebGLRenderTarget }; /* for the test scripts */ app.being = being; app.thin = thin; app.prop = prop; app.things = things; app.cam = cam; app.ray = ray; app.counts = () => ({ info: renderer.info.render, doors: doors.length });
 let t0 = 0, last_ = 0; app.run = true; function loop(t) { const dt = Math.min(.05, (t - t0) / 1000 || 0); t0 = t; if (app.run && !busy && !document.hidden) { if (mode === 'walk') quality.tick((t - last_) / 1000); const a = performance.now(); render(dt); meter.tick(t - last_, performance.now() - a, quality.name); } else meter.skip = 2; last_ = t; requestAnimationFrame(loop); }
@@ -430,7 +445,7 @@ canvas.addEventListener('pointermove', (e) => {
 const up = (e) => { const t = touches.get(e.pointerId); touches.delete(e.pointerId); pinch = null; if (!t) return; if (t.move) { stick.hidden = true; input.f = input.s = 0; } if (moved < 9 && e.type === 'pointerup') { if (mode !== 'walk') tap(e.clientX, e.clientY); else if (t.locked) knock(innerWidth / 2, innerHeight / 2); else knock(e.clientX, e.clientY); } };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', (e) => e.preventDefault()); canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (mode !== 'walk') god.d *= Math.exp(e.deltaY * .0012); }, { passive: false });
 const KEY = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'q', ArrowRight: 'e', KeyW: 'w', KeyS: 's', KeyA: 'a', KeyD: 'd', KeyQ: 'q' };
-addEventListener('keydown', (e) => { if (e.target.matches?.('input:not([type=checkbox]):not([type=range]),select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return; if (KEY[e.code]) { input.keys.add(KEY[e.code]); if (mode === 'walk') e.preventDefault(); } input.run = e.shiftKey; if (e.code === 'Space' && mode === 'walk' && e.target === document.body) { e.preventDefault(); app.leap(); } if (e.repeat) return; if (/^Digit[1-4]$/.test(e.code)) app.act(+e.code[5] - 1); if (e.code === 'KeyE' || e.code === 'Enter' && e.target === document.body) app.act(); if (e.code === 'KeyT') app.throwTorch(); if (e.code === 'KeyG') setMode(mode === 'walk' ? 'god' : 'walk'); if (e.code === 'KeyM') ui.map(); if (e.code === 'KeyJ') ui.journalToggle(); if (e.code === 'KeyF' || e.code === 'Slash') { e.preventDefault(); input.keys.clear(); ui.find(); } if (e.code === 'KeyI') { if ($('card').hidden) app.roomNotes(); else $('card').hidden = true; } if (e.code === 'Escape') { ui.closeMenus(); $('card').hidden = true; if ($('help').classList.contains('again')) $('help').hidden = true; } });
+addEventListener('keydown', (e) => { if (e.target.matches?.('input:not([type=checkbox]):not([type=range]),select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return; if (KEY[e.code]) { input.keys.add(KEY[e.code]); if (mode === 'walk') e.preventDefault(); } input.run = e.shiftKey; if (e.code === 'Space' && mode === 'walk' && e.target === document.body) { e.preventDefault(); app.leap(); } if (e.repeat) return; if (/^Digit[1-4]$/.test(e.code)) app.act(+e.code[5] - 1); if (e.code === 'KeyE' || e.code === 'Enter' && e.target === document.body) app.act(); if (e.code === 'KeyT') app.throwTorch(); if (e.code === 'KeyG') setMode(mode === 'walk' ? 'god' : 'walk'); if (e.code === 'KeyM') ui.map(); if (e.code === 'KeyJ') ui.journalToggle(); if (e.code === 'KeyF' || e.code === 'Slash') { e.preventDefault(); input.keys.clear(); ui.find(); } if (e.code === 'KeyP') photo.open(); if (e.code === 'Escape') photo.close(); if (e.code === 'KeyI') { if ($('card').hidden) app.roomNotes(); else $('card').hidden = true; } if (e.code === 'Escape') { ui.closeMenus(); $('card').hidden = true; if ($('help').classList.contains('again')) $('help').hidden = true; } });
 addEventListener('keyup', (e) => { if (KEY[e.code]) input.keys.delete(KEY[e.code]); input.run = e.shiftKey; }); addEventListener('blur', () => input.keys.clear());
 
 (async () => { await lodReady; try { index = app.index = await (await fetch('data/index.json')).json(); } catch { ui.fail('The dungeon data did not load. If you opened this file directly, serve the folder from a web server instead.'); return; } document.body.dataset.role = store.gm ? 'gm' : 'player'; ui.init(app); meter.show(!!store.fps); const h = decodeURIComponent(location.hash.slice(1)), t = h && index.flatMap((l) => l.r.map((r) => [l.k, r])).find(([, r]) => r[0] === h); if (t) await openLevel(t[0], [t[1][2], t[1][3], t[1][4]]); else if (!store.started) await app.goPlace(0); // a first visit opens on a famous view; after that, where you left off

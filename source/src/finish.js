@@ -1,7 +1,7 @@
 // Surfaces for everything built with the kit: grain, weave, tool marks and shine worked out in the shader from one small noise picture.
 import * as THREE from 'three';
 import { rng } from './kit.js';
-import { lit } from './light.js';
+import { lit, U } from './light.js';
 let noise = null, leaves = null, mats = null;
 function noiseTex() { // tiling value noise in four sizes: r broad, g fine, b streaks
   const S = 256, d = new Uint8Array(S * S * 4), R = rng(7), layer = (n, m = n) => { const g = Float32Array.from({ length: n * m }, R); return (x, y) => { const u = x / S * n, v = y / S * m, i = Math.floor(u), j = Math.floor(v), f = u - i, h = v - j, a = f * f * (3 - 2 * f), b = h * h * (3 - 2 * h), q = (p, r) => g[(r % m) * n + p % n]; return (q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b; }; };
@@ -19,10 +19,10 @@ function leafTex() { // sprays of oak, birch and pine, and a tuft of grass
 export function solidMaterial(room = false) { // room: stands in the level and takes its light
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, metalness: 0 }); noise ||= noiseTex();
   m.onBeforeCompile = (s) => {
-    s.uniforms.uNoise = { value: noise }; if (!room) s.uniforms.uRelief = { value: 1 }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aux; varying vec3 vOb; varying vec3 vOn; varying float vTy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOb = position; vOn = normal; vTy = aux.z;');
+    s.uniforms.uNoise = { value: noise }; s.uniforms.uPulse = U.uTime; if (!room) s.uniforms.uRelief = { value: 1 }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aux; varying vec3 vOb; varying vec3 vOn; varying float vTy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOb = position; vOn = normal; vTy = aux.z;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 ${room ? '' : 'uniform float uRelief;'}
-uniform sampler2D uNoise; varying vec3 vOb; varying vec3 vOn; varying float vTy; float gRough, gMetal, gBump, gGlow;
+uniform sampler2D uNoise; uniform float uPulse; varying vec3 vOb; varying vec3 vOn; varying float vTy; float gRough, gMetal, gBump, gGlow;
 vec2 gUv, gDx, gDy; int gT;
 // height of the grain at a point; the same sum is read three times to tilt the surface
 float grain(vec2 uv) {
@@ -39,6 +39,7 @@ void finish(inout vec3 col) {
   else if (t == 4) { col *= .82 + .26 * f.r + .1 * (f.g - .5); col.r *= 1.03; gBump = .014; gRough = .66; }
   else if (t == 5) { col *= .7 + .5 * f.r; gRough = .8; gBump = .03; }
   else if (t == 6) { gGlow = 1.; gBump = 0.; }
+  else if (t == 11) { gGlow = .35 + .65 * (.5 + .5 * sin(uPulse * 1.5)); col *= .5 + .5 * gGlow; gBump = 0.; } // a slow pulse
   else if (t == 7) { gRough = .1; gMetal = .1; gBump = 0.; col *= .85 + .3 * n.r; }
   else if (t == 10) { col *= .8 + .34 * f.r + .12 * (f.g - .5) + .12 * (n.r - .5); gRough = .78; gBump = .022; }
   else if (t == 9) { gRough = .56; gBump = 0.; col *= .82 + .36 * n.r; }

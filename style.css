@@ -57,3 +57,15 @@ body:not([data-mode=walk]) #torch,body.panel #torch,body.climbing #torch{display
 @media(pointer:coarse){#torch{right:calc(max(14px,env(safe-area-inset-right)) + 74px);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 168px)}}
 @media(max-height:480px){body[data-mode=walk] #mini{top:auto}body[data-mode=walk] nav{margin-top:calc(max(6px,env(safe-area-inset-top)) + 46px)}#banner{top:104px}}
 @media(max-height:480px) and (pointer:coarse){#card{right:204px}}
+
+/* finding a great place, and photo mode: everything else leaves the screen */
+header,#mini,#jump,#torch,#compass,#chip,#acts,#card,#banner{transition:opacity .8s}
+body.reveal :is(header,#mini,#jump,#torch,#compass,#chip,#acts,#card,#banner,#labels,#bMap){opacity:0;pointer-events:none}
+body.reveal #acts button{pointer-events:none}
+body.photo :is(header,#mini,#jump,#torch,#compass,#chip,#acts,#card,#banner,#labels,#bMap,#fps,#toast){display:none!important}
+#reveal{position:fixed;left:0;right:0;bottom:calc(24% + env(safe-area-inset-bottom));z-index:3;display:grid;gap:6px;justify-items:center;text-align:center;padding:0 20px;pointer-events:none;text-shadow:0 2px 14px #000,0 0 4px #000;animation:reveal 4.8s ease both}
+#reveal strong{font:600 clamp(30px,8.5vw,52px)/1.12 var(--serif);letter-spacing:.02em;text-wrap:balance}
+#reveal span{font:14px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:#d9c59a}
+@keyframes reveal{0%{opacity:0;transform:translateY(12px)}22%,78%{opacity:1;transform:none}100%{opacity:0}}
+#photo{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;display:flex;gap:10px}
+#photo button{background:#15100ccc;border:1px solid var(--line);border-radius:24px;min-height:46px;padding:0 20px;color:var(--ink);white-space:nowrap}

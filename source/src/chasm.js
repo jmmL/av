@@ -52,5 +52,7 @@ export function buildChasm(L) {
   return group;
 }
 // from the river on Level 5 and the first fall on Level 6, both down into the lake on the floor
+// places along both falls, for the sound of them
+export const roarAt = () => FALLS.flatMap((path) => path.slice(1).flatMap((b, i) => { const a = path[i], n = Math.ceil(Math.abs(a[1] - b[1]) / 30); return Array.from({ length: n + 1 }, (_, s) => [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * s / n)); }));
 const FALLS = [[[638.7, -598, 293.6], [628, -900, 281], [627, -1186, 265], [650, -1450, 262], [659, -1698, 262]], [[654, -1197, 345], [672, -1290, 336], [684, -1698, 322]]];
 const ROPES = [[[690, -590, 264], [759, -1188, 202], [746, -1592, 224]], [[614.5, -1188, 307.5], [626.5, -1390, 320]]];
